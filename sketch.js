@@ -14,6 +14,10 @@ const BARRAS = 135;        // número de barras (los nombres incluidos están le
 const CRUCE = 3;           // segundos que tarda una barra en cruzar
 const COLORES = ['#692033', '#D23633', '#DA6354', '#F3EFDF'];   // con los que se abre: fondo, medio, claro, letra
 const ORDEN = ['TRAZADAS', 'Marisa Gallén', 'Cristina Grau', 'Pilar de Insausti', 'Sandra Figuerola', 'Ana Juan'];
+const AJUSTES = {                   // tamaño y posición con los que se abre cada nombre, en %
+  // 'Ana Juan': { t: 120, x: 0, y: -10 },   // t: tamaño, x: - izquierda / + derecha, y: - arriba / + abajo
+  // 'Marisa Gallén': { al: ['c', 'c'] },     // cada línea: i izquierda, c centro, d derecha
+};
 const PALETAS = {          // siempre en este orden: oscuro, medio, claro, luz
   'Coral':          ['#692033', '#D23633', '#DA6354', '#F3EFDF'],
   'Lila':           ['#691E19', '#D2353F', '#D5AECE', '#F3EFDF'],
@@ -42,7 +46,7 @@ function setup() {
   lienzo.elt.setAttribute('role', 'img');
   empuje = new Float32Array(BARRAS);
   veloc = new Float32Array(BARRAS);
-  palabras = [{ nombre: 'Barras', columnas: tramaInicial() }, ...ORDEN.filter(n => FORMAS[n]).map(palabraIncluida)];
+  palabras = [{ nombre: 'Barras', columnas: tramaInicial() }, ...ORDEN.filter(n => FORMAS[n]).map(n => palabraIncluida(n))];
   actual = palabras[0]; siguiente = palabras[1];
   crearControles();
   elegirPaleta();
@@ -66,6 +70,7 @@ function draw() {
 function avanzar(dt) {
   reloj = quieta && !exportando ? CRUCE + 1 : reloj + dt;
   const fin = final();
+  if (editando && !exportando && siguiente === editando && !cola) { reloj = min(reloj, fin); return; }   // mientras ajustas un nombre, se queda quieto
   if (reloj > fin && (saltar || cola || ((!quieta || exportando) && reloj > fin + ui.quieto.value()))) {
     actual = siguiente;
     siguiente = cola || detras(actual);
@@ -99,7 +104,7 @@ const ola = (i, s) => 26 * Math.sin(i * 0.082 - s * 1.35) + 12 * Math.sin(i * 0.
 
 // Cada barra es un muelle: el cursor la empuja y ella vuelve a su sitio
 function moverConRaton() {
-  const dentro = mouseX > 0 && mouseX < width && mouseY > 0 && mouseY < height;
+  const dentro = !editando && mouseX > 0 && mouseX < width && mouseY > 0 && mouseY < height;
   const fuerza = dentro ? constrain((mouseY - pmouseY) / height, -0.08, 0.08) * ui.raton.value() : 0;
   const roce = dentro ? min(abs(mouseX - pmouseX) / width, 0.08) * ui.raton.value() : 0;
   for (let i = 0; i < BARRAS; i++) {
@@ -169,7 +174,7 @@ function acumular(paradas) {
 }
 
 // formas[i] = tramos [arriba, abajo] que la letra ocupa en la barra i
-function tejer(formas) {
+function tejer(formas, fundir) {
   const techo = [0, 1].map(imp => Math.min(700, ...formas.filter(f => f.length).map(f => imp ? AL - f[f.length - 1][1] : f[0][0])));
   return formas.map((f, i) => {
     const imp = i % 2;                                  // las impares van boca abajo: por eso se entrelazan
@@ -177,7 +182,15 @@ function tejer(formas) {
     const g = tr.length ? tr[0][0] : 700;
     const h = Math.min(g, techo[imp] + 50) * (0.52 + 0.24 * Math.sin(i * 0.12 + (imp ? 2.2 : 0.4)) + 0.08 * Math.sin(i * 0.31));
     const p = [[-1500, 0], [-850, 1], [-380, 2], [-40, 3], [h * 0.45, 2], [h, 1]];
-    if (!tr.length) p.push([AL * 0.6, 0], [AL, 1], [AL + 700, 0]);
+    if (!tr.length) {
+      // sin letra: si la palabra es pequeña o está a un lado, el fondo se funde poco a poco con el de las barras vecinas
+      let n = 0, v = null;
+      if (fundir) for (let d = 2; d < 60 && !v; d += 2) for (const j of [i - d, i + d]) if (!v && formas[j] && formas[j].length) { v = formas[j]; n = 1 - suave((d - 2) / 58); }
+      const g0 = v ? (imp ? AL - v[v.length - 1][1] : v[0][0]) : 700, b0 = v ? (imp ? AL - v[0][0] : v[v.length - 1][1]) + 50 : 0, m = (a, b) => a + (b - a) * n;
+      const alto = m(h, Math.min(g0, techo[imp] + 50) * h / Math.min(700, techo[imp] + 50));
+      if (v) { p[4][0] = alto * 0.45; p[5][0] = alto; p.push([m(700, g0), 0]); }
+      p.push([m(AL * 0.6, b0), n], [m(AL, AL + 100), 1 - n], [AL + 700 + 100 * n, n]);
+    }
     else {
       p.push([g, 0]);
       tr.forEach(([a, b], k) => {
@@ -204,21 +217,20 @@ function tramaInicial() {
 }
 
 // Escribe un texto en un lienzo oculto y mira qué alturas pisa en cada barra
-function leerTexto(txt) {
+function leerTexto(txt, a, m) {
   const c = document.createElement('canvas'); c.width = AN; c.height = AL;
   const g = c.getContext('2d', { willReadFrequently: true });
-  const pal = txt.trim().split(/\s+/), lineas = [];
-  if (pal.length < 2) lineas.push(pal[0]);
-  else {                                                // reparte en dos líneas lo más iguales posible
-    let mejor = 1, dif = 1e9;
-    for (let k = 1; k < pal.length; k++) { const q = abs(pal.slice(0, k).join(' ').length - pal.slice(k).join(' ').length); if (q < dif) { dif = q; mejor = k; } }
-    lineas.push(pal.slice(0, mejor).join(' '), pal.slice(mejor).join(' '));
-  }
+  const lineas = repartir(txt, (a && a.l) || 2), n = lineas.length;
   g.font = '100px ' + fuente;
-  const cuerpo = Math.min(620, 100 * (AN - 90) / Math.max(...lineas.map(l => g.measureText(l).width)));
+  const cuerpo = Math.min(620, 100 * (AN - 90) / Math.max(...lineas.map(l => g.measureText(l).width)), n > 2 ? (AL - 120) / (n * 1.05) : 1e9);
   g.font = cuerpo + 'px ' + fuente;
-  const alto = Math.max(cuerpo * 1.05, 420), y0 = AL / 2 + cuerpo * 0.3 - (lineas.length - 1) * alto / 2;
-  lineas.forEach((l, k) => { g.textAlign = lineas.length < 2 ? 'center' : k ? 'right' : 'left'; g.fillText(l, lineas.length < 2 ? AN / 2 : k ? AN - 45 : 45, y0 + k * alto); });
+  const alto = n > 2 ? cuerpo * 1.05 : Math.max(cuerpo * 1.05, 420), y0 = AL / 2 + cuerpo * 0.3 - (n - 1) * alto / 2;
+  if (m) g.setTransform(m.s, 0, 0, m.s, m.tx, m.ty);
+  lineas.forEach((l, k) => {
+    const lado = ladoDe({ ajuste: a || { al: [] } }, k, n);
+    g.textAlign = { i: 'left', c: 'center', d: 'right' }[lado];
+    g.fillText(l, { i: 45, c: AN / 2, d: AN - 45 }[lado], y0 + k * alto);
+  });
   const d = g.getImageData(0, 0, AN, AL).data;
   return Array.from({ length: BARRAS }, (_, i) => {
     const x0 = Math.round(i * AN / BARRAS), x1 = Math.round((i + 1) * AN / BARRAS), o = [];
@@ -304,6 +316,7 @@ function crearControles() {
   $('videoalto').onclick = () => exportarVideo(16);
   $('imagen').onclick = exportarImagen;
   prepararDescargas();
+  prepararArrastre();
   pintarLista();
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) exponer(false); });
 }
@@ -319,19 +332,166 @@ function restablecer() {
 }
 
 // ----- la lista de nombres -----
-const palabraIncluida = nombre => ({ nombre, columnas: tejer(descifrar(FORMAS[nombre])) });
+const palabraIncluida = (nombre, a) => colocar({ nombre, base: descifrar(FORMAS[nombre]), ajuste: leerAjuste(a || AJUSTES[nombre]) });
+const palabraPropia = (nombre, formas, letra, a) => colocar({ nombre, formas, base: formas, letra, ajuste: leerAjuste(a) });
+
+// ----- tamaño y posición de cada nombre -----
+const AJUSTE = {                     // [texto, mínimo, máximo, valor inicial]
+  t: ['Tamaño', 30, 250, 100],
+  x: ['Izquierda o derecha', -60, 60, 0],
+  y: ['Arriba o abajo', -60, 60, 0],
+};
+let editando = null;                 // el nombre que se está ajustando
+function leerAjuste(a) {
+  const o = {};
+  for (const k in AJUSTE) { const [, lo, hi, v] = AJUSTE[k], n = a && a[k]; o[k] = Number.isFinite(n) ? constrain(n, lo, hi) : v; }
+  o.l = a && a.l >= 1 && a.l <= 6 ? Math.round(a.l) : null;                                    // en cuántas líneas va (null: automático)
+  o.al = a && Array.isArray(a.al) ? a.al.slice(0, 6).map(v => 'icd'.includes(v) ? v : null) : [];   // cada línea: i izquierda, c centro, d derecha
+  return o;
+}
+const sinAjuste = a => a.t === 100 && !a.x && !a.y;
+
+// ----- líneas y alineación -----
+let fuenteLista = false;
+const sePuedeLeer = p => fuenteLista && !!p.letra && p.letra === fuente;
+const cuantas = p => p.formas ? Math.min(p.ajuste.l || 2, p.nombre.trim().split(/\s+/).length) : 2;
+// Reparte las palabras en n líneas lo más iguales posible
+function repartir(txt, n) {
+  const pal = txt.trim().split(/\s+/), memo = {};
+  const mejor = (i, k) => {                              // [coste, líneas] de colocar pal[i...] en k líneas
+    const id = i + '-' + k; if (memo[id]) return memo[id];
+    if (k === 1) { const l = pal.slice(i).join(' '); return memo[id] = [l.length ** 2, [l]]; }
+    let m = null;
+    for (let j = i + 1; j <= pal.length - k + 1; j++) { const l = pal.slice(i, j).join(' '), q = mejor(j, k - 1), c = l.length ** 2 + q[0]; if (!m || c < m[0]) m = [c, [l, ...q[1]]]; }
+    return memo[id] = m;
+  };
+  return mejor(0, constrain(n, 1, pal.length))[1];
+}
+// De serie van escalonadas: la primera a la izquierda, la última a la derecha
+const ladoDe = (p, k, n) => p.ajuste.al[k] || (n < 2 ? 'c' : k === 0 ? 'i' : k === n - 1 ? 'd' : 'c');
+function componer(p) {
+  const clave = JSON.stringify([p.ajuste.l, p.ajuste.al, sePuedeLeer(p) && fuente]);
+  if (p.clave === clave) return;
+  p.clave = clave;
+  if (!p.original) p.original = p.base;
+  if (sePuedeLeer(p)) { p.base = p.formas = p.original = leerTexto(p.nombre, p.ajuste); return; }
+  p.base = p.ajuste.al.some(Boolean) ? alinear(p.original, p.ajuste.al, cuantas(p)) : p.original;
+}
+// Sin la fuente a mano: separa las líneas por los huecos vacíos y desliza cada una
+function alinear(formas, al, n) {
+  const lleno = new Uint8Array(AL + 1), huecos = [];
+  formas.forEach(f => f.forEach(([a, b]) => lleno.fill(1, Math.max(0, Math.floor(a)), Math.ceil(b))));
+  let ini = -1, visto = false;
+  for (let y = 0; y < AL; y++) {
+    if (lleno[y]) { if (visto && ini >= 0) huecos.push([ini, y]); visto = true; ini = -1; } else if (ini < 0) ini = y;
+  }
+  const cortes = huecos.sort((a, b) => b[1] - b[0] - a[1] + a[0]).slice(0, n - 1).map(([a, b]) => (a + b) / 2).sort((a, b) => a - b);
+  const linea = t => cortes.filter(c => t[0] > c).length, lim = [];
+  formas.forEach((f, i) => f.forEach(t => { const k = linea(t), l = lim[k] = lim[k] || [i, i]; l[0] = Math.min(l[0], i); l[1] = Math.max(l[1], i); }));
+  const vivas = lim.filter(Boolean), x0 = Math.min(...vivas.map(l => l[0])), x1 = Math.max(...vivas.map(l => l[1]));
+  const o = formas.map(() => []);
+  formas.forEach((f, i) => f.forEach(t => {
+    const k = linea(t), [a, b] = lim[k], d = { i: x0 - a, d: x1 - b, c: Math.round((x0 + x1 - a - b) / 2) }[al[k]] || 0;
+    o[i + d].push(t);
+  }));
+  return o;
+}
+
+// Agranda y mueve la palabra desde su propio centro, y vuelve a tejer las barras
+function colocar(p) {
+  componer(p);
+  const { t, x, y } = p.ajuste, s = t / 100, paso = AN / BARRAS;
+  if (sinAjuste(p.ajuste)) { p.columnas = tejer(p.base, p.ajuste.al.some(Boolean)); return p; }
+  let x0 = BARRAS, x1 = 0, y0 = AL, y1 = 0;
+  p.base.forEach((f, i) => { if (f.length) { x0 = Math.min(x0, i); x1 = Math.max(x1, i + 1); y0 = Math.min(y0, f[0][0]); y1 = Math.max(y1, f[f.length - 1][1]); } });
+  const cx = (x0 + x1) / 2 * paso, cy = (y0 + y1) / 2;
+  const tx = cx * (1 - s) + x / 100 * AN, ty = cy * (1 - s) + y / 100 * AL;
+  let formas;
+  if (sePuedeLeer(p)) formas = leerTexto(p.nombre, p.ajuste, { s, tx, ty });      // con la fuente a mano, se vuelve a leer: más nítido
+  else formas = p.base.map((_, i) => {
+    const u = ((i + 0.5) * paso - tx) / s / paso - 0.5, n = Math.floor(u), q = u - n, A = p.base[n] || [], B = p.base[n + 1] || [];
+    const igual = A.length === B.length && A.every((a, k) => a[0] < B[k][1] && B[k][0] < a[1]);
+    return (igual ? A.map((a, k) => a.map((v, j) => v + (B[k][j] - v) * q)) : q < 0.5 ? A : B).map(a => a.map(v => v * s + ty));
+  });
+  p.columnas = tejer(formas.map(f => f.map(([a, b]) => [Math.max(8, a), Math.min(AL - 8, b)]).filter(([a, b]) => b - a > 3)), true);
+  return p;
+}
+let pendiente = 0;
+function recolocar(p) {              // como mucho una vez por fotograma
+  for (const k in AJUSTE) { const e = $('a-' + k); if (e && p === editando) { e.value = p.ajuste[k]; $('va-' + k).textContent = decir(k, p.ajuste[k]); } }
+  if (!pendiente) pendiente = requestAnimationFrame(() => { pendiente = 0; colocar(p); guardarEstado(); });
+}
+const decir = (k, v) => k === 't' ? v.toLocaleString('es') + ' %' : !v ? 'centro' : Math.abs(v).toLocaleString('es') + ' % ' + (k === 'x' ? (v < 0 ? 'izquierda' : 'derecha') : v < 0 ? 'arriba' : 'abajo');
+function abrirAjuste(p) {
+  if (exportando) return;
+  editando = editando === p ? null : p;
+  $('pieza').classList.toggle('moviendo', !!editando);
+  if (editando) ir(p);
+  pintarLista();
+  const li = [...$('nombres').children].find(l => l.palabra === p); if (li) { li.querySelector('.ajustar').focus({ preventScroll: true }); li.scrollIntoView({ block: innerWidth < 640 ? 'start' : 'nearest' }); }
+}
+function cerrarAjuste() { editando = null; $('pieza').classList.remove('moviendo'); }
+const LADOS = { i: 'Izquierda', c: 'Centro', d: 'Derecha' };
+const TRAZOS = { i: 'M2 4h12M2 8h7M2 12h10', c: 'M2 4h12M4.5 8h7M3 12h10', d: 'M2 4h12M7 8h7M4 12h10' };
+function pintarLineas(p, caja) {
+  const total = p.formas ? p.nombre.trim().split(/\s+/).length : 2, n = cuantas(p), l = p.formas ? repartir(p.nombre, n) : ['Primera línea', 'Segunda línea'];
+  caja.textContent = '';
+  const boton = (t, pulsado, hacer, icono) => {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', pulsado);
+    if (icono) { b.innerHTML = '<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="' + icono + '" stroke="currentColor" stroke-width="1.5"/></svg>'; b.setAttribute('aria-label', t); b.title = t; } else b.textContent = t;
+    b.onclick = () => { const i = [...caja.querySelectorAll('button')].indexOf(b); hacer(); recolocar(p); pintarLineas(p, caja); const q = caja.querySelectorAll('button')[i]; if (q) q.focus({ preventScroll: true }); };
+    return b;
+  };
+  const fila = (t, bs) => { const f = document.createElement('div'), s = document.createElement('span'); f.className = 'renglon'; f.setAttribute('role', 'group'); f.setAttribute('aria-label', t); s.textContent = t; f.append(s, ...bs); caja.append(f); };
+  if (total > 1 && sePuedeLeer(p)) fila('Líneas', Array.from({ length: Math.min(6, total) }, (_, i) => boton(String(i + 1), i + 1 === n, () => { p.ajuste.l = i + 1; p.ajuste.al = []; })));
+  l.forEach((t, k) => fila(l.length > 1 && p.formas ? '«' + t + '»' : l.length > 1 ? t : 'Alineación', Object.keys(LADOS).map(c => boton(LADOS[c] + ': ' + t, ladoDe(p, k, l.length) === c, () => { p.ajuste.al = l.map((_, j) => j === k ? c : ladoDe(p, j, l.length)); }, TRAZOS[c]))));
+}
+function panelAjuste(p) {
+  const d = document.createElement('div'); d.className = 'panel'; d.id = 'panel';
+  d.innerHTML = '<div id="lineas"></div><p class="nota">También puedes arrastrar el nombre sobre la pieza.</p>' + Object.entries(AJUSTE).map(([k, [t, a, b]]) => '<label for="a-' + k + '"><span>' + t + '<output id="va-' + k + '">' + decir(k, p.ajuste[k]) + '</output></span><input type="range" id="a-' + k + '" min="' + a + '" max="' + b + '" step="1" value="' + p.ajuste[k] + '"></label>').join('')
+    + '<div class="fila"><button type="button" id="a-cero">Restablecer</button><button type="button" id="a-todos">Mismo tamaño en todos</button></div>';
+  pintarLineas(p, d.querySelector('#lineas'));
+  d.oninput = e => { const k = e.target.id.slice(2); p.ajuste[k] = Number(e.target.value); recolocar(p); };
+  d.onclick = e => {
+    if (e.target.id === 'a-cero') { p.ajuste = leerAjuste(); if (p.formas && !sePuedeLeer(p)) { const n = cuantas(p); p.ajuste.al = Array.from({ length: n }, (_, k) => ladoDe(p, k, n)); } recolocar(p); pintarLineas(p, $('lineas')); }
+    if (e.target.id === 'a-todos') {
+      const antes = palabras.slice(1).map(q => [q, q.ajuste.t]);
+      const poner = l => { l.forEach(([q, t]) => { q.ajuste.t = t; colocar(q); }); guardarEstado(); if (editando) recolocar(editando); };
+      poner(antes.map(([q]) => [q, p.ajuste.t]));
+      avisar('Todos los nombres están al ' + decir('t', p.ajuste.t) + '.', 'Deshacer', () => { poner(antes); avisar(''); });
+    }
+  };
+  return d;
+}
+// Arrastrar el nombre directamente sobre la pieza
+function prepararArrastre() {
+  const c = lienzo.elt; let ini = null;
+  c.addEventListener('pointerdown', e => {
+    if (!editando || exportando || e.button || siguiente !== editando) return;
+    ini = { p: editando, px: e.clientX, py: e.clientY, x: editando.ajuste.x, y: editando.ajuste.y }; c.setPointerCapture(e.pointerId);
+  });
+  c.addEventListener('pointermove', e => {
+    if (!ini || ini.p !== editando) return;
+    const w = c.getBoundingClientRect().width;
+    ini.p.ajuste.x = constrain(Math.round(ini.x + (e.clientX - ini.px) / w * 100), AJUSTE.x[1], AJUSTE.x[2]);
+    ini.p.ajuste.y = constrain(Math.round(ini.y + (e.clientY - ini.py) / (w * 24 / 17) * 100), AJUSTE.y[1], AJUSTE.y[2]);
+    recolocar(ini.p);
+  });
+  ['pointerup', 'pointercancel'].forEach(t => c.addEventListener(t, () => { ini = null; }));
+}
 const ASA = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 2v12M8 2v12M13 2v12" stroke="currentColor" stroke-width="1.5"/></svg>';
 const ASPA = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5"/></svg>';
 function pintarLista() {
   const ul = $('nombres'); ul.textContent = '';
   palabras.slice(1).forEach(p => {
-    const li = document.createElement('li'), mover = document.createElement('button'), ver = document.createElement('button'), quitar = document.createElement('button');
-    [mover, ver, quitar].forEach(b => { b.type = 'button'; });
+    const li = document.createElement('li'), mover = document.createElement('button'), ver = document.createElement('button'), ajuste = document.createElement('button'), quitar = document.createElement('button');
+    [mover, ver, ajuste, quitar].forEach(b => { b.type = 'button'; });
     mover.className = 'asa'; mover.innerHTML = ASA; mover.setAttribute('aria-label', 'Mover ' + p.nombre + ' con las flechas arriba y abajo');
-    ver.className = 'nombre'; ver.textContent = p.nombre; ver.onclick = () => ir(p);
+    ver.className = 'nombre'; ver.textContent = p.nombre; ver.onclick = () => { if (editando && editando !== p) { cerrarAjuste(); pintarLista(); } ir(p); };
+    ajuste.className = 'ajustar'; ajuste.textContent = editando === p ? 'Listo' : 'Ajustar'; ajuste.setAttribute('aria-expanded', editando === p); ajuste.setAttribute('aria-label', ajuste.textContent + ': tamaño y posición de ' + p.nombre); ajuste.onclick = () => abrirAjuste(p);
     quitar.className = 'quitar'; quitar.innerHTML = ASPA; quitar.setAttribute('aria-label', 'Quitar ' + p.nombre); quitar.disabled = palabras.length < 3;
     quitar.onclick = () => quitarNombre(p);
-    li.palabra = p; li.append(mover, ver, quitar); ul.append(li);
+    li.palabra = p; li.append(mover, ver, ajuste, quitar); if (editando === p) li.append(panelAjuste(p)); ul.append(li);
     mover.onpointerdown = e => arrastrar(e, li, mover);
     mover.onkeydown = e => {
       const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (!d) return;
@@ -359,6 +519,7 @@ function quitarNombre(p) {
   if (exportando || palabras.length < 3) return;
   const i = palabras.indexOf(p); palabras.splice(i, 1);
   if (cola === p) cola = null;
+  if (editando === p) cerrarAjuste();
   if (siguiente === p && reloj < 0.2) siguiente = palabras[i] || palabras[0];
   pintarLista(); guardarEstado();
   avisar('Has quitado «' + p.nombre + '».', 'Deshacer', () => { palabras.splice(min(i, palabras.length), 0, p); pintarLista(); guardarEstado(); avisar(''); });
@@ -380,7 +541,7 @@ function marcarIndice() {
 // ----- lo que has cambiado se queda guardado en este navegador -----
 function resumen() {
   const m = {}; for (const id in MANDOS) m[id] = Number($(id).value);
-  return { v: 1, mandos: m, colores, nombres: palabras.slice(1).map(p => p.formas ? { nombre: p.nombre, formas: p.formas } : { nombre: p.nombre }) };
+  return { v: 1, mandos: m, colores, nombres: palabras.slice(1).map(p => p.formas ? { nombre: p.nombre, formas: p.formas, letra: p.letra, ajuste: p.ajuste } : { nombre: p.nombre, ajuste: p.ajuste }) };
 }
 function guardarEstado() {
   try { localStorage.setItem('trazadas', JSON.stringify(resumen())); } catch (e) {}
@@ -391,13 +552,14 @@ function aplicar(d) {
   if (Array.isArray(d.colores) && d.colores.length === 4 && d.colores.every(c => /^#[0-9a-f]{6}$/i.test(c))) colores = d.colores;
   const l = (d.nombres || []).filter(n => FORMAS[n.nombre] && !n.formas || Array.isArray(n.formas) && n.formas.length === BARRAS);
   if (l.length) {
-    palabras = [palabras[0], ...l.map(n => n.formas ? { nombre: String(n.nombre), formas: n.formas, columnas: tejer(n.formas) } : palabraIncluida(n.nombre))];
-    actual = palabras[0]; siguiente = palabras[1]; reloj = -0.6; cola = null;
+    palabras = [palabras[0], ...l.map(n => n.formas ? palabraPropia(String(n.nombre), n.formas, n.letra === 'FuentePropia' ? null : n.letra, n.ajuste) : palabraIncluida(n.nombre, n.ajuste))];
+    actual = palabras[0]; siguiente = palabras[1]; reloj = -0.6; cola = null; cerrarAjuste();
   }
   elegirPaleta(); pintarLista();
 }
 function recuperar() {
   try { aplicar(JSON.parse(localStorage.getItem('trazadas'))); } catch (e) {}
+  document.fonts.load('100px ' + fuente).catch(() => {}).then(() => { fuenteLista = true; palabras.slice(1).filter(p => p.letra).forEach(colocar); });   // cuando llega la fuente, se releen
 }
 
 function pausar() { pausa = !pausa; $('pausa').textContent = pausa ? 'Seguir' : 'Pausa'; }
@@ -415,15 +577,16 @@ function tejerNombre() {
   const t = $('texto').value.trim();
   if (!t) { avisar('Escribe antes un nombre.'); return; }
   document.fonts.load('100px ' + fuente).catch(() => {}).then(() => {
-    const formas = leerTexto(t), p = { nombre: t, formas, columnas: tejer(formas) };
-    palabras.push(p); pintarLista(); guardarEstado(); ir(p); avisar('');
+    fuenteLista = true;
+    const formas = leerTexto(t), p = palabraPropia(t, formas, fuente);
+    palabras.push(p); cerrarAjuste(); guardarEstado(); abrirAjuste(p); avisar('');
     $('texto').value = '';
   });
 }
 
 function cargarFuente(archivo) {
   archivo.arrayBuffer().then(b => new FontFace('FuentePropia', b).load())
-    .then(f => { document.fonts.add(f); fuente = 'FuentePropia'; avisar('Fuente cargada. Los nombres que añadas saldrán con ella.'); })
+    .then(f => { document.fonts.add(f); palabras.forEach(p => { if (p.letra === 'FuentePropia') p.letra = null; }); fuente = 'FuentePropia'; avisar('Fuente cargada. Los nombres que añadas saldrán con ella.'); })
     .catch(() => avisar('No he podido abrir esa fuente. Prueba con un .otf o un .ttf.'));
 }
 
@@ -510,7 +673,7 @@ async function exportarVideo(ancho) {
   descargar('trazadas-' + W + 'x' + H + '.mp4', blob).catch(() => avisar('El vídeo estaba listo, pero no se ha descargado. Vuelve a exportarlo y acepta la descarga.'));
 }
 
-function mousePressed(e) { if (e && e.target === lienzo.elt && !exportando) saltar = true; }
+function mousePressed(e) { if (e && e.target === lienzo.elt && !exportando && !editando) saltar = true; }
 function keyPressed(e) {
   if (keyCode === ESCAPE) { exponer(false); return; }
   if (e && e.target.closest && e.target.closest('input, button')) return;
@@ -583,10 +746,17 @@ input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:32px;background:var(--tinta);border:0}
 input[type=range]::-moz-range-thumb{width:10px;height:32px;background:var(--tinta);border:0;border-radius:0}
 #nombres{list-style:none;margin:0;padding:0;border-top:1px solid color-mix(in srgb,var(--tinta) 25%,transparent)}
-#nombres li{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;border-bottom:1px solid color-mix(in srgb,var(--tinta) 25%,transparent);background:var(--papel)}
+#nombres li{display:grid;grid-template-columns:44px minmax(0,1fr) auto 44px;align-items:center;border-bottom:1px solid color-mix(in srgb,var(--tinta) 25%,transparent);background:var(--papel)}
 #nombres button{min-height:44px;display:grid;place-items:center}
 #nombres .nombre{justify-items:start;text-align:left;font:22px/1.15 "Instrument Serif",Georgia,serif;overflow-wrap:anywhere;transition:transform .5s cubic-bezier(.45,0,.15,1)}
 #nombres .asa{cursor:grab;touch-action:none}.asa,.quitar{opacity:.6}.asa:hover,.quitar:hover{opacity:1}
+#nombres .ajustar{padding:0 10px;font-size:15px;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}#nombres .ajustar[aria-expanded=true]{text-decoration-thickness:2px}
+.panel{grid-column:1/-1;display:grid;gap:12px;padding:4px 12px 16px 44px}
+.panel label{display:grid;gap:2px}.panel span{display:flex;justify-content:space-between;gap:8px}
+.panel .fila button{min-height:44px;border-bottom:1px solid var(--tinta);padding:0 2px}
+#nombres li{scroll-margin:24px}@media(max-width:639px){#nombres li{scroll-margin-top:calc(50vh + 8px)}.panel{gap:4px;padding-left:12px}.panel .nota{display:none}}
+#lineas{display:grid;gap:0}.renglon{display:flex;align-items:center;gap:4px}.panel .renglon span{display:block;flex:1;overflow-wrap:anywhere}.renglon button{flex:none;width:44px;border-bottom:2px solid transparent}.renglon button[aria-pressed=true]{border-bottom-color:var(--tinta)}.renglon button[aria-pressed=false]{opacity:.55}.renglon button:hover{opacity:1}
+.moviendo canvas{cursor:move!important;touch-action:none!important}
 #nombres .quitar:disabled{visibility:hidden}
 #nombres li[aria-current] .nombre{transform:translateX(10px);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
 #nombres .cogido{background:color-mix(in srgb,var(--tinta) 10%,var(--papel))}.cogido .asa{cursor:grabbing}
@@ -611,9 +781,9 @@ document.body.insertAdjacentHTML('afterbegin', `<div class="libro">
 </section>
 <section aria-labelledby="t2">
 <h2 id="t2">Nombres</h2>
-<p class="nota">Arrastra las tres líneas para cambiar el orden. Pulsa un nombre para verlo.</p>
+<p class="nota">Arrastra las tres líneas para cambiar el orden. Pulsa un nombre para verlo, o Ajustar para cambiar su tamaño, su posición y la alineación de cada línea.</p>
 <ul id="nombres"></ul>
-<form id="otro"><label for="texto">Añade un nombre<input id="texto" autocomplete="off" maxlength="40"></label><button type="submit" class="linea">Añadir</button><label class="b" style="flex:none;display:inline-flex">Cambiar tipografía<input type="file" id="fuente" accept=".otf,.ttf,.woff,.woff2"></label></form>
+<form id="otro"><label for="texto">Añade un nombre<input id="texto" autocomplete="off" maxlength="80"></label><button type="submit" class="linea">Añadir</button><label class="b" style="flex:none;display:inline-flex">Cambiar tipografía<input type="file" id="fuente" accept=".otf,.ttf,.woff,.woff2"></label></form>
 </section>
 <section aria-labelledby="t3" id="guardar" hidden>
 <h2 id="t3">Guardar</h2>
