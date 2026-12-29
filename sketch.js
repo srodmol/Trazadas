@@ -1,3 +1,4 @@
+// noprotect  (solo hace falta en el editor web de p5.js)
 /* ============================================================
    TRAZADAS · tipografía generativa con barras
 
@@ -11,6 +12,17 @@
 // ---------- 1. LO QUE PUEDES CAMBIAR ----------
 const BARRAS = 135;        // número de barras (los nombres incluidos están leídos a 135)
 const CRUCE = 3;           // segundos que tarda una barra en cruzar
+const COLORES = ['#692033', '#D23633', '#DA6354', '#F3EFDF'];   // con los que se abre: fondo, medio, claro, letra
+const ORDEN = [
+  'TRAZADAS',
+  'LA CIUDAD QUE HEREDAMOS 1930–1975', 'Manuela Ballester', 'Amparo Segarra', 'Monika Buch', 'Soledad Sevilla', 'Rosa Torres',
+  'LA CIUDAD QUE IMAGINARON 1975–2010', 'Cristina Grau', 'Pilar de Insausti', 'Sandra Figuerola', 'Marisa Gallén', 'Ana Juan',
+  'LA CIUDAD QUE DEJARON 2010–2026', 'Barbiturikills', 'Marina Puche', 'Julieta XLF', 'Inma Femenía', 'ERRE Arquitectura',
+];
+const AJUSTES = {                   // tamaño y posición con los que se abre cada nombre, en %
+  // 'Ana Juan': { t: 120, x: 0, y: -10 },   // t: tamaño, x: - izquierda / + derecha, y: - arriba / + abajo
+  // 'Marisa Gallén': { al: ['c', 'c'] },     // cada línea: i izquierda, c centro, d derecha
+};
 const PALETAS = {          // siempre en este orden: oscuro, medio, claro, luz
   'Coral':          ['#692033', '#D23633', '#DA6354', '#F3EFDF'],
   'Lila':           ['#691E19', '#D2353F', '#D5AECE', '#F3EFDF'],
@@ -39,7 +51,7 @@ function setup() {
   lienzo.elt.setAttribute('role', 'img');
   empuje = new Float32Array(BARRAS);
   veloc = new Float32Array(BARRAS);
-  palabras = [{ nombre: 'Barras', columnas: tramaInicial() }, ...Object.keys(FORMAS).map(n => palabraIncluida(n))];
+  palabras = [{ nombre: 'Barras', columnas: tramaInicial() }, ...ORDEN.filter(n => FORMAS[n]).map(n => palabraIncluida(n))];
   actual = palabras[0]; siguiente = palabras[1];
   crearControles();
   elegirPaleta();
@@ -248,7 +260,7 @@ const CURVA = (() => {
 })();
 const curva = p => { const x = p * 1000, i = Math.min(999, x | 0); return CURVA[i] + (CURVA[i + 1] - CURVA[i]) * (x - i); };
 
-let colores = [...PALETAS['Coral']];
+let colores = [...COLORES];
 const PARTES = ['Fondo', 'Medio', 'Claro', 'Letra'];
 function elegirPaleta() {
   document.documentElement.style.setProperty('--tinta', oscuridad(colores[0]) < 0.12 ? colores[0] : '#3A1A22');
@@ -321,11 +333,11 @@ function avisar(t, accion, hacer) {
 
 function restablecer() {
   for (const id in MANDOS) { $(id).value = MANDOS[id][4]; verMando(id); }
-  colores = [...PALETAS['Coral']]; elegirPaleta(); guardarEstado();
+  colores = [...COLORES]; elegirPaleta(); guardarEstado();
 }
 
 // ----- la lista de nombres -----
-const palabraIncluida = (nombre, a) => colocar({ nombre, base: descifrar(FORMAS[nombre]), ajuste: leerAjuste(a) });
+const palabraIncluida = (nombre, a) => colocar({ nombre, base: descifrar(FORMAS[nombre]), ajuste: leerAjuste(a || AJUSTES[nombre]) });
 const palabraPropia = (nombre, formas, letra, a) => colocar({ nombre, formas, base: formas, letra, ajuste: leerAjuste(a) });
 
 // ----- tamaño y posición de cada nombre -----
@@ -540,7 +552,6 @@ function resumen() {
 }
 function guardarEstado() {
   try { localStorage.setItem('trazadas', JSON.stringify(resumen())); } catch (e) {}
-  const h = window.claude && window.claude.hot; if (h && h.snapshot) h.snapshot(resumen);
 }
 function aplicar(d) {
   if (!d || d.v !== 1) return;
@@ -559,7 +570,6 @@ function aplicar(d) {
 function recuperar() {
   try { aplicar(JSON.parse(localStorage.getItem('trazadas'))); } catch (e) {}
   document.fonts.load('100px ' + fuente).catch(() => {}).then(() => { fuenteLista = true; palabras.slice(1).filter(p => p.letra).forEach(colocar); });   // cuando llega la fuente, se releen
-  const h = window.claude && window.claude.hot; if (h && h.ready) h.ready(d => aplicar(d));
 }
 
 function pausar() { pausa = !pausa; $('pausa').textContent = pausa ? 'Seguir' : 'Pausa'; }
@@ -594,16 +604,19 @@ function cargarFuente(archivo) {
 // No graba la pantalla: calcula cada fotograma aparte, así que siempre sale
 // a 60 por segundo exactos, vaya como vaya el ordenador.
 const FPS = 60;
-let descargas = null;
-function prepararDescargas() {
-  if (window === window.top) { $('guardar').hidden = false; return; }
-  if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { if (d) { descargas = d; $('guardar').hidden = false; } }).catch(() => {});
-}
+function prepararDescargas() { $('guardar').hidden = false; }
 async function descargar(nombre, blob) {
-  if (descargas) { await descargas.save({ filename: nombre, data: blob }); return; }
   const a = document.createElement('a'), u = URL.createObjectURL(blob);
   a.href = u; a.download = nombre; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
+// La pieza que empaqueta el MP4 solo se carga la primera vez que exportas
+function cargarEmpaquetador() {
+  if (window.Mp4Muxer) return Promise.resolve();
+  return new Promise((ok, mal) => {
+    const e = document.createElement('script'); e.src = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js';
+    e.onload = ok; e.onerror = mal; document.head.append(e);
+  });
 }
 
 // Prepara una lámina de 17 x 24 con cada barra de "ancho" píxeles
@@ -629,6 +642,7 @@ const respiro = () => new Promise(ok => { const m = new MessageChannel(); m.port
 
 async function exportarVideo(ancho) {
   if (exportando) { cancelar = true; return; }
+  try { await cargarEmpaquetador(); } catch (e) { avisar('Para exportar necesitas conexión a internet.'); return; }
   const W = BARRAS * ancho, H = Math.round(W * 24 / 17 / 2) * 2;
   const ajustes = { width: W, height: H, framerate: FPS, bitrate: ancho > 8 ? 40e6 : 14e6, latencyMode: 'quality' };
   let config = null;
@@ -709,3 +723,95 @@ const FORMAS = {
   'Inma Femenía': '.......jgjyrQs8.jgjCrMs8.jgjMrEs8.jgs8.jgs8.jgs8.jgjCrMs8.jgjyrQs8..mwmGrUs6.mqmKrOs8.mimUrAs8.m6s8.lQs8yMz4HmHE.mCnsrGs8yMzaHgHE.mmmQrOs8yMHE.m8myrQs8yMHE.lWmoyMHE.lOmmyMzkCQDgHcHE.lMmorQs8yMz8CSDeHiHE.lMmErKs8yMz6CQDgHkHE.lSs8yMz6CADyHqHC.m4s8yMzcByEE.mAs8yMzq.rMs8yMzO.rQs8yMAO.z4BiEsEI.mumIrSs8CKGo.momMrMs8CaGY.mgs8BMDwDQEkFmHk.m0s8BwCiDWEeGsHy.lQs8BoBQDWEeGSHG.mAnkrIs8BiBEDWEeH4HK.mkmMrOs8BiBCDWEeH8HK.m4mwrQs8BkBODSEeH4HG.lUmoBsCYDsEeGSHw.lOmmrUs6BIEeGqHe.lMmsrOs8CcEeFyGG.lOn2rAs8.lUs8.mgs8BWCgHmHE.mCnsrEs8BQCmHeHE.mmmQrOs8BEHE.m8myrQs8BoHE.lWmoC6HE.lOmmrUs6BYCuHiHE.lMmsrOs8BIC8HmHE.lMmOrGs8BuBW.lUs8BmBS.mas8BiBUHmHE.ncs8BiC8HiHE.rOs8BmHE.rQs8ByHE.C6HE.nwnUqsrCC0CAHiHE.mQo6pUs0BKCaHmHE.mso2pysaBwBY.menEpiq8rsseBoBS.m0mAp6pErEseBiBUHmHE.lSmgoUpmrEsaBiC4HiHE.lMmaoMp8rus0BmHE.lMmeoEp0rarIBwHE.lOmOouoYqmrmBWHE.lUrUHgHE.mascHkHE.rkse.rqs8.qmrOCSGg.CeGU.BQHi.ByCqDWEeGmHw.BoBSDWEeGOHG.BiBEDWEeH2HK.BiBCDWEeH8HK.BkBMDUEeH4HI.BsCyDEEeGWHy.BGEeGwHi.C6EeFCGM...BYCgHmHE.BSCkHgHE.BGHE.BqHE.BoHE.C0CAHiHE.BKCcHmHE.BwBY.BoBS.BiBSHoHC.BiC0HkHE.BkCEH2HE.BsHE.BMHE.HcHE.HkHE.HoHE.A2As.zOAmBYCgHmHE.zyAcBSCkHgHE.ziA4BKHE.z2zUBuHE.yOzMBmHE.yAzCHiHE.ywzsHmHE.yEzi.GsGI.CsDCFwHs.C2DAFaHG.BMDiESFQGOHK.BACgEEFeHaHK.BqBOEsEUHaHI.BkBGEiEIH4Hy.BiBIEaEyGMHi.BiC4E4EsGaGU.BoHi.BCHG.CoHK.GYHG.GkHq.FUGG.......',
   'ERRE Arquitectura': '.......mKmYsKsY.mKn2sGsY.mKsY.mKsY.mKn2pCpSsEsY.mKmYpCpSsKsY.mKn0puq0sKsY.mKn6oGqSsGsYDGDS.mKnmsusYDyDS.mKomrUsYCIDS.r6sSBqCIDCDS.A6BMDGDS.mKmWsMsYyOA6BsBK.mKn2sGsYxAzkBsBK.mKsYy2AIBsBK.mKsYzkC2DGDS.mKn0pGq0sGsYACDS.mKmYpKq0sKsYBUDS.mKn2pKq6DcDS.mOn8pCqyDCDS.mUnspipOqarWzUA4DGDS.n4pAqAsKzOAaDADS.noperQsYzCDS.sCt2zuDS.sGt0zKAcDEDS.sCsWzuzUDGDS.mKn0sIsYzqAe.mKsYzuAk.mKsY.mKn6pyq2sCsYAMCU.mKmYpKq0sIsYA6Dw.mKn0pKq2sMsYzMAICMDO.mMn6pGqkzyA0DoDW.mSnkpqpQq4rqzszIDyDW.n0nYoGpGqosAzqzEDuDSFsFE.ngpormsWzszMDeDCFoFE.nMoOsut2zCFE.sIt2zyFE.sCsWFkFE.mKmYsKsYFsFE.mKn8sAsYzuzE.mKsYzszK.mKsYzsDE.mKn0pCpSsGsYzuDS.mKmYpCpSsKsYDsDW.mKn0pkqesKsYDyDW.mKnaoGqSsCsYDuDO.mKnwsosYzszIDeDA.mMowrusYzsDS.r8ryzsDK.DaDw.DgDs..zSA6DEDS.xMyAzIDS.xKyCzuDS.y4ykDCDS.DGDS.zuzG.zczI.yKDM.yiDW.zszIDsDW.zszIDeDM.CADe..AiD8.zODA.zyA2BgBuD6DQ.zqzIBgBuDqDW.zqzEBgBuDuDW.zuA2BaBuDqDQ.zIBuD2DC.AgBsCqCY..AICU.A4Dw.zIAuCKDO.zwzODkDW.zqzEDuDW.zqzQDqDS.zuAID2DE.CiD0..zkzI.yWDC.yiDU.zszIDqDW.zszIDoDQ.zuzGCADw.zuzE.zszI.zsDC.zsDS.DqDW.DyDW.DuDO.zszIDeDA.zsDS.zsDM.DaDw.DgDs..zQA6DEDS.zGDS.zuDS.zUAsDCDS.zyzWDGDS.zqA4.zqAk.zGAc.AeB2CoDK.zSAYC2DU.zEAeBOCgDuDW.zuzKBCBWDwDU.zqzGBsBKDkDI.zqA2BkBECKDm.zyDO.A2DW.DkDQ.CEDq.......',
 };
+
+// ---------- 10. EL ASPECTO DE LA PÁGINA ----------
+document.querySelectorAll('main').forEach(m => m.remove());
+document.documentElement.lang = 'es';
+document.head.insertAdjacentHTML('beforeend', `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&family=Instrument+Serif&display=swap">
+<style>
+:root{color-scheme:light;--papel:#FAF8F2;--tinta:#692033;}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--papel);color:var(--tinta);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--tinta);outline-offset:4px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.libro{display:grid;grid-template-columns:auto minmax(0,1fr);min-height:100%}
+#pieza{align-self:start;position:sticky;top:0;min-height:100vh;min-height:100dvh;display:grid;align-items:center;opacity:0;transition:opacity .6s}
+#pieza.lista{opacity:1}
+#pieza canvas{display:block;cursor:grab;touch-action:pan-y}
+@media(max-width:639px){.libro{grid-template-columns:minmax(0,1fr)}#pieza{min-height:0;justify-items:center;background:var(--papel);z-index:2}}
+#salir{display:none}@media(hover:none){.expo #salir{display:block;position:fixed;right:16px;bottom:16px;min-height:44px;padding:0 16px;background:var(--papel);color:var(--tinta)}}
+.expo{overflow:hidden}.expo .libro{grid-template-columns:minmax(0,1fr)}.expo main{display:none}.expo #pieza{justify-items:center;background:none;min-height:100vh;min-height:100dvh}
+main{display:grid;align-content:start;gap:clamp(28px,4.5vh,44px);padding:clamp(24px,4.5vh,48px) clamp(20px,3.6vw,56px)}
+section{display:grid;gap:18px;max-width:640px}
+h1,h2{margin:0;font:400 clamp(30px,2.8vw,40px)/1.05 "Instrument Serif",Georgia,serif}
+h2{font-size:28px}
+.fila{display:flex;flex-wrap:wrap;gap:8px 24px}
+.linea,.b{min-height:44px;border-bottom:1px solid var(--tinta);padding:0 2px}
+.linea:hover,.b:hover{border-bottom-width:2px}
+#colores{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#colores label{display:grid;gap:6px;font-size:15px;cursor:pointer}
+#colores input{-webkit-appearance:none;appearance:none;width:100%;height:clamp(72px,11vh,104px);padding:0;border:0;background:none;cursor:pointer;display:block}
+#colores input::-webkit-color-swatch-wrapper{padding:0}#colores input::-webkit-color-swatch{border:0;border-radius:0}#colores input::-moz-color-swatch{border:0;border-radius:0}
+#colores label:last-child input{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tinta) 30%,transparent);padding:1px}
+#paletas{display:flex;flex-wrap:wrap;gap:8px 20px}
+#paletas button{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px}
+#paletas b{display:flex;width:32px;height:24px;outline:1px solid color-mix(in srgb,var(--tinta) 35%,transparent)}
+#paletas button[aria-pressed=true] b{outline:2px solid var(--tinta);outline-offset:2px}
+#paletas i{flex:1}
+#mandos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:14px 32px}
+#mandos label{display:grid;gap:4px}
+#mandos span{display:flex;justify-content:space-between;gap:8px}
+output{font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px;background:linear-gradient(var(--tinta),var(--tinta)) center/100% 1px no-repeat;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:32px;background:var(--tinta);border:0}
+input[type=range]::-moz-range-thumb{width:10px;height:32px;background:var(--tinta);border:0;border-radius:0}
+#nombres{list-style:none;margin:0;padding:0;border-top:1px solid color-mix(in srgb,var(--tinta) 25%,transparent)}
+#nombres li{display:grid;grid-template-columns:44px minmax(0,1fr) auto 44px;align-items:center;border-bottom:1px solid color-mix(in srgb,var(--tinta) 25%,transparent);background:var(--papel)}
+#nombres button{min-height:44px;display:grid;place-items:center}
+#nombres .nombre{justify-items:start;text-align:left;font:22px/1.15 "Instrument Serif",Georgia,serif;overflow-wrap:anywhere;transition:transform .5s cubic-bezier(.45,0,.15,1)}
+#nombres .asa{cursor:grab;touch-action:none}.asa,.quitar{opacity:.6}.asa:hover,.quitar:hover{opacity:1}
+#nombres .ajustar{padding:0 10px;font-size:15px;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}#nombres .ajustar[aria-expanded=true]{text-decoration-thickness:2px}
+.panel{grid-column:1/-1;display:grid;gap:12px;padding:4px 12px 16px 44px}
+.panel label{display:grid;gap:2px}.panel span{display:flex;justify-content:space-between;gap:8px}
+.panel .fila button{min-height:44px;border-bottom:1px solid var(--tinta);padding:0 2px}
+#nombres li{scroll-margin:24px}@media(max-width:639px){#nombres li{scroll-margin-top:calc(50vh + 8px)}.panel{gap:4px;padding-left:12px}.panel .nota{display:none}}
+#lineas{display:grid;gap:0}.renglon{display:flex;align-items:center;gap:4px}.panel .renglon span{display:block;flex:1;overflow-wrap:anywhere}.renglon button{flex:none;width:44px;border-bottom:2px solid transparent}.renglon button[aria-pressed=true]{border-bottom-color:var(--tinta)}.renglon button[aria-pressed=false]{opacity:.55}.renglon button:hover{opacity:1}
+.moviendo canvas{cursor:move!important;touch-action:none!important}
+#nombres .quitar:disabled{visibility:hidden}
+#nombres li[aria-current] .nombre{transform:translateX(10px);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
+#nombres .cogido{background:color-mix(in srgb,var(--tinta) 10%,var(--papel))}.cogido .asa{cursor:grabbing}
+form{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end}
+form label{display:grid;gap:4px;flex:1 1 180px}
+#texto{width:100%;height:44px;background:none;border:0;border-bottom:1px solid var(--tinta);border-radius:0;padding:0;font:24px/1 "Instrument Serif",Georgia,serif}
+.b{display:inline-flex;align-items:center;cursor:pointer;position:relative}.b input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}.b:focus-within{outline:2px solid var(--tinta);outline-offset:4px}
+.nota{margin:0;max-width:52ch}
+#aviso{margin:0;min-height:24px}#aviso button{text-decoration:underline;text-underline-offset:3px;min-height:44px}
+[hidden]{display:none!important}
+</style>`);
+document.body.insertAdjacentHTML('afterbegin', `<div class="libro">
+<div id="pieza"></div>
+<button type="button" id="salir">Salir</button>
+<main>
+<section aria-labelledby="t1">
+<h1 id="t1">Modifica la pieza</h1>
+<div id="colores" role="group" aria-label="Colores"></div>
+<div id="paletas" role="group" aria-label="Paletas preparadas"></div>
+<div id="mandos"></div>
+<div class="fila"><button type="button" class="linea" id="pausa">Pausa</button><button type="button" class="linea" id="ver">Pantalla completa</button><button type="button" class="linea" id="inicio">Volver a los valores iniciales</button></div>
+</section>
+<section aria-labelledby="t2">
+<h2 id="t2">Nombres</h2>
+<p class="nota">Arrastra las tres líneas para cambiar el orden. Pulsa un nombre para verlo, o Ajustar para cambiar su tamaño, su posición y la alineación de cada línea.</p>
+<ul id="nombres"></ul>
+<form id="otro"><label for="texto">Añade un nombre<input id="texto" autocomplete="off" maxlength="80"></label><button type="submit" class="linea">Añadir</button><label class="b" style="flex:none;display:inline-flex">Cambiar tipografía<input type="file" id="fuente" accept=".otf,.ttf,.woff,.woff2"></label></form>
+</section>
+<section aria-labelledby="t3" id="guardar" hidden>
+<h2 id="t3">Guardar</h2>
+<div class="fila"><button type="button" class="linea" id="video">Exportar vídeo</button><button type="button" class="linea" id="videoalto">Exportar en alta calidad</button><button type="button" class="linea" id="imagen">Guardar imagen</button></div>
+</section>
+<p id="aviso" role="status"></p>
+</main>
+</div>`);
