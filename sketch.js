@@ -1,4 +1,3 @@
-// noprotect  (solo hace falta en el editor web de p5.js)
 /* ============================================================
    TRAZADAS · tipografía generativa con barras
 
@@ -12,12 +11,6 @@
 // ---------- 1. LO QUE PUEDES CAMBIAR ----------
 const BARRAS = 135;        // número de barras (los nombres incluidos están leídos a 135)
 const CRUCE = 3;           // segundos que tarda una barra en cruzar
-const COLORES = ['#692033', '#D23633', '#DA6354', '#F3EFDF'];   // con los que se abre: fondo, medio, claro, letra
-const ORDEN = ['TRAZADAS', 'Marisa Gallén', 'Cristina Grau', 'Pilar de Insausti', 'Sandra Figuerola', 'Ana Juan'];
-const AJUSTES = {                   // tamaño y posición con los que se abre cada nombre, en %
-  // 'Ana Juan': { t: 120, x: 0, y: -10 },   // t: tamaño, x: - izquierda / + derecha, y: - arriba / + abajo
-  // 'Marisa Gallén': { al: ['c', 'c'] },     // cada línea: i izquierda, c centro, d derecha
-};
 const PALETAS = {          // siempre en este orden: oscuro, medio, claro, luz
   'Coral':          ['#692033', '#D23633', '#DA6354', '#F3EFDF'],
   'Lila':           ['#691E19', '#D2353F', '#D5AECE', '#F3EFDF'],
@@ -46,7 +39,7 @@ function setup() {
   lienzo.elt.setAttribute('role', 'img');
   empuje = new Float32Array(BARRAS);
   veloc = new Float32Array(BARRAS);
-  palabras = [{ nombre: 'Barras', columnas: tramaInicial() }, ...ORDEN.filter(n => FORMAS[n]).map(n => palabraIncluida(n))];
+  palabras = [{ nombre: 'Barras', columnas: tramaInicial() }, ...Object.keys(FORMAS).map(n => palabraIncluida(n))];
   actual = palabras[0]; siguiente = palabras[1];
   crearControles();
   elegirPaleta();
@@ -255,7 +248,7 @@ const CURVA = (() => {
 })();
 const curva = p => { const x = p * 1000, i = Math.min(999, x | 0); return CURVA[i] + (CURVA[i + 1] - CURVA[i]) * (x - i); };
 
-let colores = [...COLORES];
+let colores = [...PALETAS['Coral']];
 const PARTES = ['Fondo', 'Medio', 'Claro', 'Letra'];
 function elegirPaleta() {
   document.documentElement.style.setProperty('--tinta', oscuridad(colores[0]) < 0.12 ? colores[0] : '#3A1A22');
@@ -328,11 +321,11 @@ function avisar(t, accion, hacer) {
 
 function restablecer() {
   for (const id in MANDOS) { $(id).value = MANDOS[id][4]; verMando(id); }
-  colores = [...COLORES]; elegirPaleta(); guardarEstado();
+  colores = [...PALETAS['Coral']]; elegirPaleta(); guardarEstado();
 }
 
 // ----- la lista de nombres -----
-const palabraIncluida = (nombre, a) => colocar({ nombre, base: descifrar(FORMAS[nombre]), ajuste: leerAjuste(a || AJUSTES[nombre]) });
+const palabraIncluida = (nombre, a) => colocar({ nombre, base: descifrar(FORMAS[nombre]), ajuste: leerAjuste(a) });
 const palabraPropia = (nombre, formas, letra, a) => colocar({ nombre, formas, base: formas, letra, ajuste: leerAjuste(a) });
 
 // ----- tamaño y posición de cada nombre -----
@@ -352,9 +345,11 @@ function leerAjuste(a) {
 const sinAjuste = a => a.t === 100 && !a.x && !a.y;
 
 // ----- líneas y alineación -----
+// Cómo viene colocado de serie cada texto incluido: una letra por línea (i izquierda, c centro, d derecha)
+const ladosDeSerie = n => n.startsWith('LA CIUDAD') ? 'cccc' : n === 'Barbiturikills' ? 'c' : 'id';
 let fuenteLista = false;
 const sePuedeLeer = p => fuenteLista && !!p.letra && p.letra === fuente;
-const cuantas = p => p.formas ? Math.min(p.ajuste.l || 2, p.nombre.trim().split(/\s+/).length) : 2;
+const cuantas = p => p.formas ? Math.min(p.ajuste.l || 2, p.nombre.trim().split(/\s+/).length) : ladosDeSerie(p.nombre).length;
 // Reparte las palabras en n líneas lo más iguales posible
 function repartir(txt, n) {
   const pal = txt.trim().split(/\s+/), memo = {};
@@ -368,7 +363,7 @@ function repartir(txt, n) {
   return mejor(0, constrain(n, 1, pal.length))[1];
 }
 // De serie van escalonadas: la primera a la izquierda, la última a la derecha
-const ladoDe = (p, k, n) => p.ajuste.al[k] || (n < 2 ? 'c' : k === 0 ? 'i' : k === n - 1 ? 'd' : 'c');
+const ladoDe = (p, k, n) => p.ajuste.al[k] || (p.nombre && !p.formas ? ladosDeSerie(p.nombre)[k] : n < 2 ? 'c' : k === 0 ? 'i' : k === n - 1 ? 'd' : 'c');
 function componer(p) {
   const clave = JSON.stringify([p.ajuste.l, p.ajuste.al, sePuedeLeer(p) && fuente]);
   if (p.clave === clave) return;
@@ -434,7 +429,7 @@ function cerrarAjuste() { editando = null; $('pieza').classList.remove('moviendo
 const LADOS = { i: 'Izquierda', c: 'Centro', d: 'Derecha' };
 const TRAZOS = { i: 'M2 4h12M2 8h7M2 12h10', c: 'M2 4h12M4.5 8h7M3 12h10', d: 'M2 4h12M7 8h7M4 12h10' };
 function pintarLineas(p, caja) {
-  const total = p.formas ? p.nombre.trim().split(/\s+/).length : 2, n = cuantas(p), l = p.formas ? repartir(p.nombre, n) : ['Primera línea', 'Segunda línea'];
+  const total = p.formas ? p.nombre.trim().split(/\s+/).length : 1, n = cuantas(p), l = p.formas ? repartir(p.nombre, n) : ['Primera línea', 'Segunda línea', 'Tercera línea', 'Cuarta línea'].slice(0, n);
   caja.textContent = '';
   const boton = (t, pulsado, hacer, icono) => {
     const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', pulsado);
@@ -541,10 +536,11 @@ function marcarIndice() {
 // ----- lo que has cambiado se queda guardado en este navegador -----
 function resumen() {
   const m = {}; for (const id in MANDOS) m[id] = Number($(id).value);
-  return { v: 1, mandos: m, colores, nombres: palabras.slice(1).map(p => p.formas ? { nombre: p.nombre, formas: p.formas, letra: p.letra, ajuste: p.ajuste } : { nombre: p.nombre, ajuste: p.ajuste }) };
+  return { v: 1, libro: 1, mandos: m, colores, nombres: palabras.slice(1).map(p => p.formas ? { nombre: p.nombre, formas: p.formas, letra: p.letra, ajuste: p.ajuste } : { nombre: p.nombre, ajuste: p.ajuste }) };
 }
 function guardarEstado() {
   try { localStorage.setItem('trazadas', JSON.stringify(resumen())); } catch (e) {}
+  const h = window.claude && window.claude.hot; if (h && h.snapshot) h.snapshot(resumen);
 }
 function aplicar(d) {
   if (!d || d.v !== 1) return;
@@ -552,7 +548,10 @@ function aplicar(d) {
   if (Array.isArray(d.colores) && d.colores.length === 4 && d.colores.every(c => /^#[0-9a-f]{6}$/i.test(c))) colores = d.colores;
   const l = (d.nombres || []).filter(n => FORMAS[n.nombre] && !n.formas || Array.isArray(n.formas) && n.formas.length === BARRAS);
   if (l.length) {
-    palabras = [palabras[0], ...l.map(n => n.formas ? palabraPropia(String(n.nombre), n.formas, n.letra === 'FuentePropia' ? null : n.letra, n.ajuste) : palabraIncluida(n.nombre, n.ajuste))];
+    // si lo guardado es de antes de las secciones, se ponen todas en orden y al final lo que hubieras añadido tú
+    const llano = t => String(t).toLowerCase().replace(/[^a-záéíóúñ0-9]/g, ''), incluidos = palabras.slice(1).map(p => llano(p.nombre));
+    const base = d.libro ? [palabras[0]] : palabras, lista = d.libro ? l : l.filter(n => !incluidos.includes(llano(n.nombre)));
+    palabras = [...base, ...lista.map(n => n.formas ? palabraPropia(String(n.nombre), n.formas, n.letra === 'FuentePropia' ? null : n.letra, n.ajuste) : palabraIncluida(n.nombre, n.ajuste))];
     actual = palabras[0]; siguiente = palabras[1]; reloj = -0.6; cola = null; cerrarAjuste();
   }
   elegirPaleta(); pintarLista();
@@ -560,6 +559,7 @@ function aplicar(d) {
 function recuperar() {
   try { aplicar(JSON.parse(localStorage.getItem('trazadas'))); } catch (e) {}
   document.fonts.load('100px ' + fuente).catch(() => {}).then(() => { fuenteLista = true; palabras.slice(1).filter(p => p.letra).forEach(colocar); });   // cuando llega la fuente, se releen
+  const h = window.claude && window.claude.hot; if (h && h.ready) h.ready(d => aplicar(d));
 }
 
 function pausar() { pausa = !pausa; $('pausa').textContent = pausa ? 'Seguir' : 'Pausa'; }
@@ -594,19 +594,16 @@ function cargarFuente(archivo) {
 // No graba la pantalla: calcula cada fotograma aparte, así que siempre sale
 // a 60 por segundo exactos, vaya como vaya el ordenador.
 const FPS = 60;
-function prepararDescargas() { $('guardar').hidden = false; }
+let descargas = null;
+function prepararDescargas() {
+  if (window === window.top) { $('guardar').hidden = false; return; }
+  if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { if (d) { descargas = d; $('guardar').hidden = false; } }).catch(() => {});
+}
 async function descargar(nombre, blob) {
+  if (descargas) { await descargas.save({ filename: nombre, data: blob }); return; }
   const a = document.createElement('a'), u = URL.createObjectURL(blob);
   a.href = u; a.download = nombre; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(u), 60000);
-}
-// La pieza que empaqueta el MP4 solo se carga la primera vez que exportas
-function cargarEmpaquetador() {
-  if (window.Mp4Muxer) return Promise.resolve();
-  return new Promise((ok, mal) => {
-    const e = document.createElement('script'); e.src = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js';
-    e.onload = ok; e.onerror = mal; document.head.append(e);
-  });
 }
 
 // Prepara una lámina de 17 x 24 con cada barra de "ancho" píxeles
@@ -632,7 +629,6 @@ const respiro = () => new Promise(ok => { const m = new MessageChannel(); m.port
 
 async function exportarVideo(ancho) {
   if (exportando) { cancelar = true; return; }
-  try { await cargarEmpaquetador(); } catch (e) { avisar('Para exportar necesitas conexión a internet.'); return; }
   const W = BARRAS * ancho, H = Math.round(W * 24 / 17 / 2) * 2;
   const ajustes = { width: W, height: H, framerate: FPS, bitrate: ancho > 8 ? 40e6 : 14e6, latencyMode: 'quality' };
   let config = null;
@@ -694,101 +690,22 @@ function descifrar(s) {
 }
 const FORMAS = {
   'TRAZADAS': '....gfgHMqMI.d3gxMmMJ.d4fkMhMI.d7etM6MH.d9e0LGMG.dadPKMMF.dbdJsDsQJyMF.dcdGsAsWIlMF.dddEsysWH5JEM8MF.dddDswsVFRIjMgMG.dedCstsUEAGYMlMI.dedCsksTDkGhMnMJ.desTC0EdFOGg.desSAFCOFOGg.desSzpBtFOGg.desSy5A5FOGg.desSx1z4FOGg.desTwXAqFOGg.dddCs2sTwTBXFOGg.dddBspsUwODCFOGg.dddBsusVwLFgFNGg.dddBsxsVycGNMpMI.dddDsAsWzLIjMlMI.dcdFsCsWBgJPMiMH.dcdICLLpM9MG.dbdPEcMG.daeaFFMF.d8ftH3MF.d5gEIsMF.d6dKJLMF.L3MF.M1MF.d9dtsDsWMhMG.dadwsBsWMkMH.dadysxsVMnMI.dbdCsmsUwXxfMnMJ.dciumOsTwWxhMlMI.ddsTwXxkMiMH.ddsSwXxmMdMG.ddsSwZxyKzMF.dcsSwZMF.dbsTx0MF.dadHkFl2sisTx0MF.dadzkFl2susUwZMF.d9dxkEl3sxsWwYMG.d9dxkCl4sAsWwXz8LiMH.d9dAkxl6wXxoMfMI.dadFkqlbwWxkMjMJ.dbdOkglhwVxkMjMJ.dee2k0kBkVlswVxkMjMJ.dierjAkul0lMwWxmMgMH.dmfkiLkll8mywXxqMdMF.dukalhqOwYxvM8MC.dDjWltrYx0xCM0My.dRjElJssx4xMLRMt.e9jjm4sJx7y0LEMn.eCiOmxsTxcyhLnMg.fshZnjsZxiyEL1M7.qwt3xqz7KtLV.sft4xAzLJILI.szt4xMAKIzLs.sEt1y1CEGmL8.sCsXykKM.sAsWyHKl.swsWzaJO.snsUzMJ8.s0sTADI9.rbsTC4Gw.q1sSMtMG.oOsSMnMJ.nyqasisTMjMI.mkoOsssTMaMH.l2ntsxsVLPMG.jMmvsAsWL2MF.itkGm1muJPMF.hbjkm1muIEMF.fThXm1mtHpK1M4MF.eBgBm1mtGaIDMfMG.dgfjm1mtEUHjMkMH.dbgfm1mtDEGiMnMJ.d8hSm1mtClEzFOGgMrMD.d3jwm1muB0DaFOGg.cYl7m1muzKBPFOGg.e3mHsFsVyqArFOGg.fDocszsWx3z8FOGg.hbpJswsVwYA0FOGg.iDrgsqsUwUByFOGg.k8sTwQDcFOGg.lCsTwLEQFNGh.n0sSxLGpMsMH.oosSznHWMmMJ.pJsSATJqMjMH.r1sTCoKZMcMG.s7sTDQMG.stsTFlMF.sxsUGIMF.sAsWI7MF.sHsTJsMF.KLMF.sisWLRMF.rBsUMfMG.d5gHqTsTMjMH.d9fuqcsSMmMI.dbexpusSMtMG.dce7oMsS.dcdVo4sSIDMe.dddOnlrNsssSz2CvK1Mo.dddKmAr1sssSylDeL4Mx.dedHlQqgsssSxSDILAMF.dedFl6pwsssSxxE6LVMM.dedEknoLsssSxiyYAUErM9MR.dedEjDo1srsSx6y5BLEKMjMU.dedEiSnhsrsSwWxDChF3MqMX.dedEi8mwsrsSwQxmCEFlMuMY.dedEhmlJsrsSwLxcCXFDMvMY.dedEgBkXsqsSwIx6DfFWMuMX.dedEfPkaspsSwHx5DxGdMrMU.dedEf4jpsosSwIx6DPGvMkMQ.dedEeiiEsmsTwJxbE7GNM9MK.dehVsjsTwNxlEpH9LRMC.ddhasesTwTxBEHHHLmMr.ddgrs6sVx2y0EZIQKcMe.dcfJrOsWxfyHFhLY.dbf2rbsXxkAuFBLC.daelqisZwCzeG1La.pgrXGDKw.HOJd....',
-  'Marisa Gallén': '....rKrU.igixrFrY.ihiArArX.iiiJoorW.ijrW.iikdrurW.ihlprDrX.iymzrHrY.jDnC.kDoJ.lDpQ.mFr0.nGrZ.oKrT.pqr5.orpX.nroN.mnnJ.lhmy.kclorFrY.j2kjrArX.ihrW.iirV.ijrV.iirW.ihiCrBrW.igiyrErY..pBre.m4n8pcrK.lHnfoZrY.ltncoPs5.lklKoFpcrds7.lflyouoVrts3.ldlwojoHrurU.ldlBo7ourjrG.lfm3nSojqOro.llrQ.lws3.lSs7.rys4.rsrUBuE5.qRrxAaFt.zrGb.lslJrHrYyXGD.lqm8rsrXyyBqDUGX.llrWyfzPFwHc.lirVy1z2GhHm.lgrWxRywGKHu.m4mTrArXxJydH2Hy.lAmdrGrYxFy1HdHB.lkm0rKrWxCxWHhHD.ldmtxBxVCUDbHhHC.lemzxDxZCVDbHdHz.lpmpxHy7CVDjGYHu.xOynCVHp.lrlIrIrXxZyUCVHj.lplIrErXy7AkCVHd.iAjGlmrWxIyKCUH5.iujKlkrVCUDe.iyjElhrWCWD7.lhrX.rFrYFeGz.BDCAEIH9.BfCLEwHq.AZCIElHy.mbnXpWrTAPBgEbEJGCHB.lIorrcs0AJB3E0ErGWHy.lrmemToKrxs4AHAZDPEdGZHq.ljlEnrp1rJs7AHB3DDE0GPHc.ldlwnJphrNs7AJBoDpDOGqGT.ldlwnYpyrLs4AOHf.lflGofpPrCrZAYHw.lnm3ouqyqRrPBhHz.lbnaoNrzGXHz.pcr9H0Hq.GnH7.x8xmHgHq.pPqZx6xnHaHs.mbn4pfrFx4xxG2GfGJHq.lLnfp2rWx2Hp.lvneoRs4wZHq.lmlOoGpgr7s7wXHr.lglzowoYrss4H7Hs.ldlwomoKrvrXHcHs.ldlzoaoxrnrK.lelSnWokqZrrx6xnHdHs.lkrLx5xoH6Hr.lus2x3Hq.lMs7x0Hp.rss5wYHq.rxrXx0E0FyHr.qTrEHaHs...DcFm.C6Gu.BvGZ.B9Hf.AVCjDADUFQHs.AMBnDADUGBHy.zjzVAHB2DADUGWHB.yEzyAHAZDzDUH6HB.y0z9AIBcDxDTH7Hx.xyyKAPCcDgDSH1Hs.xsyqB1DRGMHg.BmDOGhGW.C6DGFTGi..AZB9HeHr.AWBdH9Hr.AVCrFEHq.ASHp.AOHq.APHq.BpBSH6Hs.B7BvHcHs.AUBk.AMBi.AHBmHbHs.AHBJH3Hr.ALHq.AVHp.BhHq.H4Hr.HbHs.....',
-  'Cristina Grau': '....m9oz.kIq5.jXqN.jrrg.j3lXoqrA.iLklpYrP.iwjxqHrZ.imj2r8s5.igiJros9.iciyrxsa.iaiurBs9.iaiurBs7.idizrxs1.iiiProrS.isjkr9rE.iDkuqIrk.igkOpVqP..lzlJrNs1.lslLrIs1.lrrZ.lnrZ.ljrZ.lxrZ.lVmErGs0.lwm7rKs1.ljm7.lfmz.ljmz.lzmj..lslJrKs1.iSjtlrlLrCs0.izjKlorZ.iwjLlorZ.iFjBlirZ.rys0.rKs1...pWrL.m1obqCrX.lEoArns3.lqlXncoSrFs8.ljlDnAp7rNs9.lflznQporPs9.lflBo6pFrLs5.lklNomq1rwrY.lsmmoDrN.lendoWrv.pqqY..lrlJ.lrlM.k1rJ.jOs0.jBs7.jtmIqCs9.lrlNrFs8.lrlLrGs3.lrlKrvrS.lrlJqYrz.qBr1B0EH.lslJrLs1zYFK.lrlKrFs0zkGm.iCjIlprZyRGM.iwjLlmrYyvAMECH5.iDjFljrZydzzFQHi.llnqpQs0y0yUGsHr.rJs1xRysGTHx.rMrYxKybH8HC.rNrZxHy1HgHD.ltlKrJs1xExYCWD9HlHE.lslTrtrZxExYCVDcHkHD.lrrZxHy2CWDfHcHA.lnrZxKydCXDrGPHv.llrZxSyyCXHp.m0mvrCs1y5zbCXHj.lIm6rKs1xXApCXHd.lulUxMxXCVDs.lllQCUDf.lflTrKs1.lfmcrDs0B0BdHgHu.ljrZAWBgHbHv.lrrYAVHt.lJrZARHt.rys0ANHt.rKs1BgHt.BnC6HbHu.AZBAHeHv.pvrqANBA.m1nfpbrPAJC3.lGnkp0s2ANC3.ltncoPpXqqs8B4BM.lllHoEp9rls9FcGG.lhlzouoUrws4BECFEKHe.lelzojoHrvrUBfCOExHt.lflGo6otrirFB1CKEmHB.ljmznKopqvrqARBhEcEKGGHD.lqrXAMB5E2EtGZHA.lCs7AJB2DREfH0Hs.m7s9AJB6DFE1GRHd.rCs5AMBuDpDQGpGU.rorTARHl.qUrqB2Hz.BlHD.H2HB.H1Hs.GqH7.AYB8.AUBb.AUGY.ATHq.AQHA.AOHD.H2HD.H7HA.H5Hs.GVHh.AUBaGCH1.ATBgG0GK.ASHD.ARHB.APHx.H7Hv.HdHu.....',
-  'Pilar de Insausti': '....ipiBrNs1.imiDrKs2.imiHrDs1.ims1.ims1.ims1.ims1.imiErFs2.imiDnGnZrKs2.imiHnGo2rMs2.imiQnBo2.ipj6njnX.ivjXmnnQ.iFnD.iUnl.jkmT.kelX...ltlLrLs2.iNjDlslTrss1.iAjOlrs1.iAjNlns1xQy7HgHv.iMjzlks1xQycHaHv.rGs2xQHv.rMs2xQHv.xQHv.hHhXrOs2xQHv.hFhZrHs2xQycH9Hv.hEs1xQy6HfHv.hCs1HkHt.hzs1B3BgHiHv.hxs1B0BiHdHv.rKs2AYHv.AWHv.ASHv.q1qVB3Hv.mln6pnrGBpBPHdHw.lSnlp8rZB8BwHjHu.lCnkoXs8AWBo.lslVoMpor7sbAOBn.lllEoCp3rvs9ANBuHfHw.lilBosoQrys2ANC3GXHv.lhlCogoDrtrQARHv.ljlSo2opr7rxB3Hv.lnrKBvHv.lws6HbHw.lRsbHfHw.rssa.rDs3.r0rMBXDkFqHp.BmDUGBHw.lylNrMs2B4EfH4HC.lulRrHs2ASBhCWEvHgHE.lss1ANB6DeENHmHF.los1ALB5DuF2HlHD.lls1ANBbDKFkHdHz.mfnAras1ATBuE0FRGLHq.lNmsrKs2AXCjEhHd.ltm5rMs2AMBbCoCFEDGP.lkmp.limB.lomyFFGf.BTCxESH8.BoCOEDHs.B7COEsHC.AWBtEiEWGwHF.APB9E7EzGYHE.AMB5DWElH2Hx.ALB6DLE8GYHl.ANBkDxDUGEH3.nbqDARHb.mrrmAZHy.lZrKBgHE.lGnIptrZGPHE.lumoqSs8H7Hy.lmlTrmsbGxHi.ljlErzsa.lhlzrDs5AWBd.hJhYljlBrwrUAWBh.hFhYlplVrfrFAWHm.hDsbAUHB.hCsaAQHF.hzs8GYHF.hws4H9HD.rIs2H8Hy.rKs1H1Hn.AWBcGLH9.oIpeAWBeGiGQ.mSqUAVHE.mcruAUHE.lOrOASHB.lynlo9ovq8s0AVHy.lom6oaour3s8HfHw.ljlFoaourusaHhHt.ljlAoaotrFsb.ljlJo9otrGs9FrHf.lnmlo0osrDs4ByDHG8Hu.lzorrsrUBbE6GUHA.lRorr1rCAXBuCIEnHbHE.mtojqur4APB9D6EFHkHE.AMB5DnEVHmHE.AMB7DDFcHiHC.AQBkDTFxH2Hv.AYBOE9Hk.AJCKErH1.EXGu..AWBg.AWBj.zxHf.zlHw.z8HD.yYHF.AWBkHbHE.AWBiHdHz.AWBhH1Ho.AWBfGwH5.G7Gy.AZBgHhHw.AWBgHcHv.y7zfAVHv.y3zjATHv.y8zcAPHv.ASHv.HeHw.....',
-  'Sandra Figuerola': '....qyrF.jwlSpyrPxNy4HdHv.iXmrr9rYxNy6HbHu.iDmPrvs4xPHt.iqj9lan9rHs8xPHt.iiiJlHnsrOsbxQHs.idixm1nKrPsbxQHt.ibitmko2rNs9xQyfCqCOH3Hu.ibivmBolrFs4xQybCsCNHbHv.ifiFmToGrorXxQybCsCNHdHv.imiZncpuqBrLxQybCrCO.ixjUntrvxQybCnCR.ickmnRr6xPycCdD1.ozqkxPyiBpE0.xOyy.xMzO.pSr2.mfn7pjrHAXBfHeHv.lOnip5rZymyYAVBhH7Hu.lznhoUs7y4zgASHt.lplRoKpkrasay2zhARHt.ljlCoAp1rvs7ybz7AMHt.lglyopoOrys0H3Hu.lglCodoArqrNHeHv.lilWnZomr2ru.lnrNIPJZ.lxs5FwH7IpKt.lPsaBREyF9FDGdHpIaKJ.rvs8BnFfGtHzHYIkK3KT.rAs0B4FjGxHDHTI6KlKZ.qWrHATBQEtFsGxHFKvL2.AMBdF7FwGxHFKBL2.lwlMrKs1AKB4FfFyGwHGKCL2.lvlOrEs0ALBaF9FvGwHFKCKZ.lsrZAPBGEAFpGvHFKyKT.lorYAXFeGvHGKrKM.lnrZAXEWGwHIKfKB.m3mLrus0AKBeBIEoGAHWJSKn.lOmdrJs1ACBgGLK4.lylXACBnH6JD.lolRAQBaHWIC.lhlTrNrZAUBb.lgm4rIs0AUBg.lhrZATHl.lprZASHy.lDrZAPHE.mhs0GUHF.rIs1H9HC.rOrZH7Hw.H0Hm.nTpTAWB8GKH8.mKr1AUBdGiGP.maryATHF.lNrRASHD.lBmOqps3ARHA.lom4r8s9ASHy.lilIrssaHdHv.lglzrAs6HgHr.lglyrzrZ.hFhXljlIrorMDdFv.hDi0lrmaqXrwC4GD.hAsbBvH4.hys6BaHk.hws5AXCdDDDXG1Hw.rAs2APBnDDDXGIHB.rHs0ALB4DDDXH1HE.rJrVAKB3DCDXH9HE.lxlLrNs0AMBiDADWH9HA.lvlNrIs0ATDVH3Ht.lrrZB6DTGMHh.lorZBtDRGdGW.ljrZCgDGFYGf.lJrZ.lVmDrHs0B1BfHiHs.lxm6rKs1AZBhHcHu.lkm8AVHt.lgmAASHt.ljmyANHt.lBmjAWHt.pLraBqC8HbHu.manbpgrKB1BBHeHv.lMnkp4s1AOBC.lynhoTs8AKC4.lolOoIphresaANC3.lilBoxoZrws7B4BO.lglyoooMryrZ.lglDocoyrorLClG8.lim0nXonqWrsBIGM.lorRBjH9.lzs6B4CRFjHn.lTs8ATByGJHx.rxs8ANBaHbHB.ryrZAKB2HkHE.qVrDAKB3HkHE.AMBgHbHA.ASBPGGHt.B5DJE4EgECHi.BiH2.BHGC.CqFS...xaxrHgHv.x8xsHaHu.x6Ht.x4Ht.x2Ht.x0E5FAHu.HdHv.HiHr..FqGt.BMCAEOHa.BkCOEAHs.B4CLEqHB.ATBmEeEPGBHE.ANB7E4EwGYHC.AKB2DUEiH2Hu.AKB5DIE5GUHi.ALBnDuDSGyGZ.ARHf.B1Hz.BiHE.GYHC.H5Hv.GrHe.....',
-  'Ana Juan': '....rMs0.rGs0.rvrZ.qLrY.pxrY.omqarzrZ.n3oBrHs0.lIo4rLrZ.kum1nIo4.jbkEnIo4.imk3nIo4.iglvnIo4.idnanGo4.jboJrKs1.kKqfrFs0.marZ.nErY.p0rX.qlrY.rvrY.rHrZ.rKs1.ltlJrJs0.lslQryrZ.lqrY.lmrY.lkrY.m0mxrArZ.lIm6rJs1.lulU.lllQ.lflSrKs0.lem7rErZ.lhrY.lprY.lHrY.mCrZ.rIs1.rOrX..pyrm.m4nepcrO.lHnkp0s1.lundoQs8.lllIoFpargs9.lglzovoVrvs4.lelyokoHrvrV.lelEo7otrjrF.limfnOoqqFrp.lorV.lAs6.m0s9.rBs5.rqrU.qTrs.........IKJx.IDJC.ITJC.J5Jx.xQy4J1Jo.xNy7IzJb.xOIV.xPIx.xPHY.xOGR.xNy8.xLy3..ATBa.ATBg.ASHm.AQHy.ANHD.GYHD.H7HA.H5Hu.GXHj.ATB9GGH4.ATBcG9GL.ASHC.AQHB.AOHx.H0Hv.HcHu...EXGV.BuCJEEHk.B8CNEsHw.AWCEEiFjFZHC.AOBaE8ECGNHC.AKB3DYEnGZHx.AHB2DME9GYHn.AJBaDzDWGKH7.ANGT.ATHr.B6HB.BAHD.H6Hy.GPHm.GoGQ.HfHu.AWBeHcHt.AWHs.AUHs.AQHs.AQHt.BrBTH8Hs.B9BxHeHu.AWBm.ANBk.AIBoHdHv.AIBMH4Ht.ANHs.AXHs.BkHs.H6Ht.HeHu.....',
+  'LA CIUDAD QUE HEREDAMOS 1930–1975': '................vGvSAUB6.vGB6.vGB6.vGvUyayqASB6.yayq.yayq.yayq.vGvUyayqASB6.fSg4l6livGB6.fSgckYlivGB6.fSlivGvUASB6.fSgckMli.fSg4l4livGvQAWB6.l6livGvWAQB6.kWlivGB6DEDQIOJ0.kwlivGB6DyDSIKJ0.jClgvGvUyayqASB6DuJ0.l6livGvSy8ysAUB6IKJ0.kulivGvWxozgASB6IOJ0.jckml2livGwcAGB6.hUjsl8livGxaA6B6EiG8.gAhKjcjqzuAkDQGAIOJ4.fOhKjcjqDCDYGsGMIEIW.gGjsvGvSAUB6DwDKGEGQImIK.i0kol6livGB6DwDKGCGQHWIu.jilivGB6DEE4GgGKH6I8.kAlivGvWycywAOB6DUHC.l6livGvSyiywAUB6EwGM.vGvWygyC.vKw6y6ziIkIQ.vSwwxCygyMAEDSEsFUG8IkJ0.w8xYzEB4DCDSFAG0IQJ4.wOxiAKBaDwDMFgFYIQJ2.gYkeAQB8DwDUEQFkFIG6IEIW.gskMvGvQAUB6DCF2FOGAI6II.g8gIkml4p0rWvGvUASB6E0EyG4Im.fWggkQlgoosyvGB6GMHC.fOg4l4lko2oEsisWvGB6.fOg2l8lmnOo8sOt8vGvUyayqASB6EYHC.fOgcl2lknInWt2tivGvSyayqAUB6EaIq.fSgKkAlinInUt2u6vGvWxwz8ASB6DMEoIcIO.g0hojGlanMo4sUtctquyvGw8AKB6DADQIKJ0.nYosswt0u6uIvGwWAgB6DwDIIQJ4.fSg2l8liogpIrgsIuuuOzuB0DyDOIMJ2.fSg8l2lioOsauAuODIEeImIS.fSliuuuIvGvSAUB6E6Iu.fSlivGB6EOHK.fSg4l6linMnYvGB6.nMsivGw4AKB6.fSg4nMsSvGvSAUB6.fSganMo0sut6vGvUASB4GMH4.fSkOnMnWsQtevKw2AKB0GMH4.fSgek6l8sWtgvUwkAqASGMH4.fSg4kOlisWtew8x6zGACGMH4.l0lmnMnWsQt8wyAeGMH4.l2lmnMo2susUxkzsGMH4.l0linMsqAUB6.fSg4kMl8nMo0AoB6.fSkKz2AcAQB6DEDQIOJ0.fSganMnYt0tcxGzgAWB6DADQIMJ0.fSg2nMo6sStcwmxwz0zeDuJ0.nMtcvCxAz0zeDyJ0.fSg6l4linMoaqgqwsItcwwzgIOJ0.fSlinMnYqgqwsYtcxQAeAUB6.fSlinMnYqcqAt0tcz8B6EyFS.fSgal2linMo4purmsWtcAqB6DYGsISJ4.fSg4l6linMoosKtcAUB6DEEaGgGKIIJ0.fUg8l2lgnMpirWtcAUB6DwDMGCGQIsIQ.g0gikQlavGvUAKB6DwDKGEGQI6IA.gagKkqkYvGB6DADUGqGMHsIg.gsicj2kGvGwMAUB6DOHO.h0kavOyaEiH4.l8lixazw.l0liyuAQDAEc.jWlizuAODAE2.iEjOl6liyozwDAE2I0J0.hkiujcjqx6ycDAE2H6Ig.g2hmjcjqvQwUAUB6DAE2GcHg.fWiijcjqvGB6DAE2FiGg.hgjEl8livGB6DAE2EmFg.iylivGvUAQB6DAEg.jQliAWB6IiIU.kYliF2FSIyJ2.l8liwWzODAESFoFWIQJ4.fSg6l4liwkAsDAE2FsG2IQJ2.fSlivWwyAcAQDAE2FyGeIEIW.fSlivIw2AKB4DAE2FKGIIaIK.fSgal2livCvQAWBaDAE2G4Is.fSg4l6livCvQAWBaDqDQGKHO.fUg8l2lgvGvYAOB4.g0gikQlavSwoAoAU.gagIksl0wcxQyWAA.gsi2jakIwIA4.gWkey2yK.iiiW.wuxazuAU.vYxMA6B4.vKw4xcy6AIB8.vEvQxAymAUBa.vCvQxSyEAWB8.vCw6yaz0AOB4.vIwUyuzKAeAS.yWAy................',
+  'Manuela Ballester': '.......rUs4.jgjwrOs8.jgjArGs8.jgjGnWs8.jgs8.jgksrMs8.jglwrQs8.jmmQ.kooa.lIps.n2qM.oorWyMz4HmHE.pIrUyMz8HiHE.oSqCyMHE.nypgyMHE.mgnWyMHE.kYmEyMzkCiDcGSHE.jGlkrQs8yMz6CyCWHgHE.jgkqrKs8yMz6CACUHkHE.jgs8yMz8CwCUHkHE.jgs8yOzgCoCYHgHC.jgjMlqs8ySzwC6D8H6Hy.jgjCrGs8z0A2ByCsCODoGQHs.jgjyrOs8zeCeCYDOGoHk.rSs8zwBUDaH8.A4BmDuGO.nmo0qmrGDYGk.mKo6pQs2.mqnYpwsc.manupgq0ruseD0DsFWH8.m0mwp4pArEseCkDCFqHw.lSmeoSpkrCs8BYDwF4HI.lMmaoKp8rsrWBID8EOFCGYHK.lMmgoCoYr6rEBwC6ECF8HaHK.lOrmBoBMEqESHaHG.lWs0BiBGEgEEH0Hu.mgseBiBKE8EwGEHc.roseBkCqDYEuFOGS.rms6BqHs.qmrKBIHK.GSHK.msmKrQs8GUHC.mmmOrKs8FSHi.mcs8.lWs8z0zkHmHE.lQs8yWzmHgHE.mwn6rMs8yOHE.memGrOs8yEHE.m2msyyHE.lSmmHgHE.lMmmrSs6HkHE.lMmurOs8.lOn4rys8z2ziHmHE.lWs8yWzmHiHE.mis8yQHE.rGs8yIHE.rOs8yyHE.rSs8HcHE.HkHE.lQmcHoHE.lQmi.lQrKDaFY.lQs4CqGI.qEscBWHa.rwseBECIDWEgG6Hs.rEseBsC2DWEeGIHE.rEsaBkBIDWEeH0HK.ryrYBiBCDWEeH8HK.lQmargrKBkBIDUEeH6HI.lQmgqKrsBoCeDKEeGYHC.lQsaBCEeGEHo.lQrYBYEeFSGW.lUrICUE8FAG0.rerA.rgrw.BWDOFKHA.o0q6BCEcGEHG.n2r4BsBQD8EsH8HK.mwryBmBEDsEIHmHK.mcnwoooKqirSBiBEDIEWHqHK.lYmCoqoIr6s6BiBSDYFgHmHG.lQmeoqoIrsscBkCoEeFIH2Hy.lMm6oqoIrAseBqDeEAHk.lMm8oooIrAseF2GY.lQmuokoIrws8.m2oIrgrW.mmoIqCrABeBI.n0oGq2qOAWBK.AuHq.jyjMrQs8zIHG.jsjQrMs8BcBSGyHK.jmk0rws8BmBIH2HK.jcs8BmBIGWHC.j2s8BmBIGcHk.rEs8FOGu.rOs8.rQs8D6G2.CmGM.nko0qkrIBUHc.mMo6pQs2BCCCDWEeGaHu.mqnYpwscBqC0DWEeGKHE.manupgq0ruseBkBIDWEeH0HK.m0mwp4pArEseBiBCDWEeH8HK.lSmeoSpkrCs8BiBIDUEeH6HI.lMmaoKp8rsrWBoCeDMEeGYHC.lMmgoCoYr6rEBAEeGEHo.lOrmBYEeFSGY.lWs2CWE6FAFY.mise.rqseBYCeHmHE.rks4BUCiHiHE.qmrGBKHE.BwHE.BmHE.C4CSHgHE.BECeHkHE.BqC0HoHC.BiCa.BiCy.BmCA.BICo.......',
+  'Amparo Segarra': '.......rUs6.rOs8.rCs8.qKs8.pss8.oapWrOs8.mQp8rSs8.lynioIp4.kgm0oIp4.jalEoIp4.jin0oIp4.kAomoEp6.lSpErQs8.ner4rKs8.oAs8.pSs8.ras8.rKs8.rQs8.msmIrQs8.momMrMs8.mes8.m0s8.lQs8.mynerKs8.mimKrOs8zMByEYHq.m2murSs6ziC8FSHy.lSmmz2zWAICuGGHE.lMmmrQs8yQzkBoCMH6HI.lMmwrOs8yKz6BKD2HiHK.lOs8yGz2C4DiHoHK.lYs8yEz2CmDyHoHK.mks8yGzaCCDSHkHG.mAnkrIs8yIzwCSEgH8Hy.mkmMrOs8yMAeDcEQGKHo.m6mwrSs8yUBeDAHa.lUmoAIBcE4GM.lOmmrSs6EWFY.lMmsrOs8.lOmYrCs8.lWs8CMGm.mgs8CaGY.rEs8BMDwDQEkFmHk.rOs8BwCiDWEeGsHy.rQs8BoBQDWEeGSHG.BiBEDWEeH4HK.mqmKumuEBiBCDWEeH8HK.mmmOuguEBkBODSEeH4HG.mauEBsCWDsEeGSHw.lUuEBIEeGqHg.mouECcEeFyGG.mgmIrEs8uiuE.m0mqrSseukuE.lQmkrUseuouEIgJI.lMmmrQscCmEgGaGYHUJY.lMmurEs8BSEKFSHaHCIcJqK8.lQmOrerYBAF2FCHMJMKe.m0nwqqrKBqC4EEFOGAHuJWKg.miroBkBGF0FwGAHmK0Ki.mIqUBiBAF6FqGAHkK0Ki.nuq4BiBEF2FoGAHkJYKg.BoBWEKFkGAHmJSKc.AQFaGCHsJGK6.neo2qgrKAuB8BOEUGIHIJkJW.mIo6pOs4AiB6CeEuGQJI.monYpuscAiBiH4Jo.mankpgpWrwseAoBgHyIS.lYmsp2pyrEse.lQmcoQpgrCs8CIDAFKHi.lMmaoIp6rorUCcDCFiHA.lMmkoAoWqYryBUDsF0HI.lQrmBECKEKFqH4HK.lYs4BuBYEyF2HaHK.mmseBmBIEmEMH8HE.rsseBiBGEeECGUHq.ris2BiBQE6EsGuH6.qmrCBkGS.BuHA.msmKrQs8BQHK.mmmOrIs8GYHK.mas8GMHy.lSs8FSH6.mEs8.mmn0rMs8BWCgHmHE.m2myrQs8BSCkHeHE.lQmuBEHE.lMmSBoHE.lMn4CaHE.lWn2BSCyHiHE.ByC6HmHE.nOqcBmC0.n0r2BiCo.mwrwBiCA.mcnsqyrQBsCy.lYmyrss4.lQmerOscBWCgHmHE.lMm6rUseBSCkHeHE.lMm6rUseBGHE.lQmgrKsaBqHE.lYmCros2CaHE.menEqmrOBUCAHiHE.myruByC6HmHE.n4qYBmC0.nYq4BiCm.BiCA.BsCy.GsGI.CsDCFwHs.C2DAFaHG.BMDiESFQGOHK.BACgEEFeHaHK.BqBOEsEUHaHI.BkBGEiEIH4Hy.BiBIEaEyGMHi.BiC4E4EsGaGU.BoHi.BCHG.CoHK.GYHG.GkHq.FUGG.......',
+  'Monika Buch': '.......rUs4.jgjwrOs8.jgjArGs8.jgjGnWs8.jgs8.jgksrMs8.jglwrQs8.jmmQ.kooa.lIps.n2qM.oorW.pIrU.oSqC.nypg.mgnW.kYmE.jGlkrQs8.jgkqrKs8.jgs8.jgs8.jgjMlqs8.jgjCrGs8.jgjyrOs8.rSs8..noqC.mKri.mmrG.m4mUr6rW.lUmorEs8.lOmarSse.lMm6rWse.lOmarSse.lSmmrEs8.m4mSr8rY.mkrG.mIrk.nkqI...msmKrQs8.mmmOrKs8.mas8.lUs8.lSs8.mun4rMs8.memGrQs8.m0ms.lSmm.lMmmrSs6.lMmurOs8.lOn8rws8.lWs8.mks8.rGs8.rOs8yMz4HmHE.rSs8yMz8HgHE.yMHE.msmKrQs8yMHE.jUk6mmmOrKs8yMHE.jskCmes8yMzgCmD8GYHE.jokGlYs8yMz6CyCWHgHE.jskAlQs8yMz6CACUHkHE.rMs8yMz8CwCWHkHE.rQs8yOziCmD0HeHC.yUzyC2DaH4Hy.jwjOrQs8z2AeBmCqCQDsGMHs.jqjQrMs8zgCaD0DYGeHi.jis8zCBODeH4.j8s8AmB6DyGK.j2s8E6Gc.oup4rKs8.oeoQrOs8.nSpcrSs8BmBI.nwpOBmBO.lQmananKoCqsrQs8BmHi.lQmemOnoper4rMs8BmHA.lQn4pQs8GaHI.lQmIqss8H2HK.lQmsr6s8HaHK.lQmerCs8HaHE.lQm8rMs8H2Hu.rSs6BmBGGMHg.n6o4q8rQBmBMGgGY.mEo6pKs6BmHG.mknUpqseBmHu.m6n0pcpQrAseBqHe.lWmop0purEscGKH6.lQmaoQperAs6GMH2.lMmaoGp4rmrS.lMmooAoWqSrwDEFM.lQrwCGGI.m0s6CaHc.mwseBMD4FOHu.rsscByC6GGHG.r8rYBoBKH0HK.qmrqBkBCH6HK.BiBIH6HI.BiCaGUHA.BoD6GuHk.ByDsFsGK...z0zkHmHE.yUzoHgHE.yMHE.yAHE.yyHE.BYCwHiHE.BICaHmHE.BwBW.BmBS.BiBSHoHE.BiC2HkHE.BkHE.BuHE.BQHE.HcHE.HkHE.HoHE.......',
+  'Soledad Sevilla': '.......kGlApsrM.jYmmpGrY.jEmMqOs6.jqk2lAn6rosa.jijGm2norGsc.jcjymonErQse.jajwmGnUrSse.j8jymWoarQsc.jajMncowrKs6.jckgnwoWrurY.jil8nQpMqQrM.julMogru.oOr0...nMqg.mYr2.mwrw.mcnoqCrQ.lYmyrss4.lQmerMsa.lMm6rUse.lMm6rUse.lQmerMsa.lYmArqs2.mcnyqurQ.myru.n6qW.o2q0..jwjMrQs8.jqjQrMs8.jks8.jas8.j2s8.rGs8.rOs8.rSs8.A6BcEYHk.nCquzsBUFkHw.mQrgz8CmGqHC.morIyUzsBcCGGYHG.m6n4oqoIqIrYyMzaBCCWHeHK.lUmsoqoIres8yIz2BWDcHmHK.lOmaoqoIruseyGz2CeDsHoHK.lMm6oqoIrCseyEz6CwDKHmHI.lOmcoooIrAscyGzmCME6HeHC.lUmKoeoIrss6yKzUD4EAGWHs.m6oIr8rQyQAQDqHg.muoIqirqz2BiDQGW.nsoAq4qqEuGo...nuqYD6G2.mQrACmGM.msrUBUHc.man6r0s6BCCCDWEeGcHu.lYmyrsseBqBYDWEeGKHE.lQmgrEseBkBGDWEeH0HK.lMm8rEscBiBCDWEeH8HK.lMm6rys6BkBIDUEeH6HI.jsjOlOmerirOBoCeDKEeGYHC.jojSlUmAqMrqBCEeGEHo.jgrQBYEeFQGW.j6saCUE6FAG0.j2seBmBE.rsscBmBK.r0rWBmCq.qmreBmDw.BmEA.n4o4q8rQBmBKCAFG.mEo6pKs6BmBGDIGK.mknUpqseEQHI.m6n0pcpQrAseFOHA.lWmop0purEscF8Gy.lQmaoQperAs6BmBEE4Fu.lMmaoGp4rmrSBmBICYEq.lMmooAoWqSruBmDm.lQrwBmCk.m0s6BmBO.mwseBoBE.rsscC0CeHmHE.r8rYBUCiHiHE.qmrqz2A4BMHE.yUAcBAHE.nYqyyWAaBmHE.n8rkzgzQHgHE.mErMHkHE.minCqys2HqHA.m2mMrgsaz4zgHmHE.lUmorAseyYzmHkHE.lOmarEseySzuH6HE.lMm6rCsayKHE.jwjOlMm8rsrYyyHE.jqjQlQmmr4rCH6HE.jkruHkHE.jas6HmHE.j2se.rqsez0zkHkHE.rms4yUzoHeHE.qmrIyMHE.yCHE.yyHE.HiHE.HmHE..GsGI.CsDCFwHs.C2DAFaHG.BMDiESFQGOHK.BACgEEFeHaHK.BqBOEsEUHaHI.BkBGEiEIH4Hy.BiBIEaEyGMHi.BiC4E4EsGaGU.BoHi.BCHG.CoHK.GYHG.GkHq.FUGG.......',
+  'Rosa Torres': '.......jgjyrQs8.jgjCrMs8.jgjMrCs8.jgs8.jgs8.jgs8.jgjCnsnSrIs8.jgjAnynSrMs8.jgjAnynWrQs8.jijEnuo6.jkjMnoow.jqk2n8nIo0pI.jyksmGnyogra.jKnioMrO.k4mWq4s6.kymqrise.rIse.rKsc.rCs6.nwqw.mQrc.morC.m8n4qWrU.lWmqrAs6.lOmarQsc.lMm6rUse.lMm8rSse.lSmkrGs8.m2mOrcrY.mkrI.mGrm.niqK.oGpk..n2nCqirs.mmomqis6.m4oIresa.lUminGp0rGse.lOm8nYperSse.lMmaoepurUse.lMmooupOrOsa.lQn2oMqkrqs0.lWnIp8rM.pCrmyCBi.yGA4.yKzy.ngo2qirKyMziHmHE.mKo6pOs4yMz8HkHE.monYpwscyMz6HgHE.manopgpYrwseyMzeH0HE.lYmup2pyrEseyMHE.lQmcoSpirCs8yMHE.lMmaoKp6rqrWyMzgH0HE.lMmioCoYr0rAyMz6HgHE.lOrmyMzaHkHE.lYs4yMziHoHE.mkseyKzA.rsseyEA8.ris2yCBiDmFG.qmrECwGw.C2H0.BID0G2Hm.BuC6GWHy.BmBKHiHG.BiBCHqHK.BiBCHqHK.BmBKHiHG.BuC6GWHy.BID8FUHk.C4H0.CAGw.DsFA..C0CeHoHC.BWCgHkHE.BOHE.BAHE.BmHE.CaDaHcHE.BKCkHkHE.BsC0HmHE.BkC6.BiCy.BmCA.BECs.C0CcHoHC.BWCgHkHE.BOCwH0HE.BAHE.BmHE.CaDeHaHE.BKCmHkHE.BsC2HmHE.BkC2.BiCw.BkCA.BCCs..CSGg.CgGS.BQHg.BACsDWEeGkHw.BoBUDWEeGOHG.BkBGDWEeH2HK.BiBCDWEeH8HK.BkBKDUEeH6HI.BqCuDGEeGWHA.BGEeGwHi.C8EeFAGK...CoDkFMHs.BODWFUHC.ByEgGQHG.BoBMDeEwHeHK.BkBEDwEMHoHK.BiBGDMF2HqHK.BiBWE2FkHkHE.BmCyEiFSGUHw.BsDeEEHi.FaGS.......',
+  'LA CIUDAD QUE IMAGINARON 1975–2010': '................vEvQAIAW.vEAW.vEAW.vEvQAIAW..AKAW.vEvQAAAW.vEAW.vEwMAKAW.gcgmliluvMy6.gcgwlalux6zq.gcluyqAI.gcgsl4luzkAA.gcgmliluyczi.lgluwUxYDqDEIuIG.l6luvIwGAKAWDmIG.kwluvEAWDiIG.jQkyvEAWIsIG.lgluvEvQAIAWIwIG.kqluAMAW.j6keliluAGAWDUG4.hOiWjqjGzMAWDwEgFGGqIsII.gwhEjqjGyszAAKAWDmDCGiGyIeIy.gaisjqjGxayiySz8DkDwGoGAHUIm.hsjOlkluvSx6ySz8DmDCGgGwHmI2.iKluvIy0ySz8DyEkFuHC.k2lux0zkAMAWDWGY.laluyiAW.lkluzAAWDuDY.AEAWDoDQ.xAz2AMAWDoDQHUIG.wyA6DoDQGWI6.w6x6zqAyDoDQFYH2.hCk6vQwiAiAODoDQF4G2.gUkOvEvWAEAWDoDQEaF2.gwhikglapurEvAvOAMB0DoE2.gigGkWlooIssvAvOy6ygAMB0HYIA.gagqlelwogp6s2sSvAvYy4ykACAYEIFCIgII.g8gklklyo2oosKt8vGwAy4ASDoEyFaFGIwIK.g8gqlglynUo8t2tgvOx8y4AGDoDQFeFMIwII.gagQkYlunSo4t6tQy6ygDoDQFkFYIkIC.gihGjWlonUoat0uuvEvOAMAWDoDQFwGuHQIq.o4ousGt6tYuIvEvSAIAWDmDQFQI6.okporMsOuquMvEAWDeDwGCHo.gcgqlgluoQskuAuOvEAW.gclupWrcuwuKvEvQAKAW.gcluGwGM.gcgolilunWo8vEvQAKAWGwGM.nWsivEAWGwGM.gcgmnWsSvEwIAAAWGwGM.gcgsnWoasut8vMxeAMAWGwGM.gcl0nWo6sStgwsxWGwGM.gcgykmlksYtixayC.gcgol2lusYtgxSzk.lclynWo6sQtayAA2EyEIIsIE.lglynWocsssWvEvSziAIDKEkHYIG.lalunWsmvEAYDuDOHuHWIeIG.gcgokUlinWo8vEvSDmDEGYHsIeIG.gckSAKAWDkDCGqGWIeIG.gcgqnWo8t2teAkAWDkDKFKGqIeIG.nWtez2AaAGAWDsFUI8IG.gcgmlklunWtexKzaAMAWDKFkHAIG.gcgslclunWocqmqCsUtewsxyySz8H2Hu.gclunWo8qmqCt2tevAxoySz8.gclunWo8qcqOt2tewqz8EyHw.gcgqlglunWogpArssWtexIA4AKAWDQIc.gcgolilunWoKsEtez0AWDwDYI4Iy.gegulalqo4pqrEteAiAWDmDAIsII.gmgKkWliAKAWDkDwIyIK.gAhmkkl4vEvQAKAWDoDEIoIG.gWkIvEAWDAEgHOIs.hGk0vEAWE4I0.liluvEvSy6yqAGAWF6GY.kOluvEvQycyqAKAW.jukCleluvEvSyayyDqDEIuIG.icjGlkluvIw4y0ziDmDKIkIG.gUi0jqjGvQwCxoyayIAADiIG.g8i2jqjGw6xQzEAUIsIG.h4jGAEB0IuIG.imkIliluAGAY.jEluxGySECHq.kWluwAzYDUIa.liluw6xmzeAuDwE2I0Iw.gcgoliluvMwgAkAMDmDCIsII.gcluvCvUAGAWDkDwIyIK.gcluvAvMAOB0DoDEIoIG.gcgwlcluvCvQAKAYDCEiHMIs.gcgoliluvIw6AuAQE2I0.gcgqlglsvYwMzMAAEYH6.gigAl6lowoAa.gsgYkIlexazo.gIi2jEkW.hckuvEvQAKAW.iojkvEw4AmAW.vEwIAyAW.vKxcAKAW.wsxU.xayC.xUzm.yEA4.vEvSzmAM.vEAY.vEvS................',
+  'Cristina Grau': '.......mqoW.lgqc.kCqQ.kamyoKri.jOl0qerE.jykmqWrS.jojWros2.jgjGrEsa.jajyrOse.j8jwrSse.j8jyrQse.jajKrIse.jek8rssa.jkkYqIs6.jslMpurY.pyqc...mqmKrOs8.mkmQrGs8.m8s8.lQs8.mEoqrks8.mimWrOs8.m0myrQs8.lQmu.lMmW.lOn4.m0n0..msmKrOs8.jOkemmmOrIs8.jskCmcs8.jokGlYs8.jukAlQs8.rMs8.rQs8...mooiqgs4.m6oIrasa.lUminEoYrGse.lOm8nYperSse.lMmaoepurUse.lMmmospMrQsa.lOmUoKqerws2.lUnIp4rO.pyrq...lImc.lqme.kWrU.kasa.lOmerise.lQmcrwse.lQmcros4.lSmcqorK.qmqK.BAEU.msmKrOs8AEFW.jOkgmmmOrIs8A2Gw.jskCmcs8zCBwEQGW.jokGlYs8ziAmG0He.jukAlQs8z4zMGCHs.rMs8yUzoH0HA.rQs8yMzaHeHG.yGz2HmHK.msmIrQs8yEz0CUD6HqHK.momMrMs8yEz4CSDaHoHK.mes8yGzcCSDcHiHI.lYs8yIzuCSDoGOHE.lQs8yOA8CSHy.myncrKs8yUBeCSHq.mimIrOs8zGBgCSH4.m2murSs6CSDc.lUmmCUD8.lOmm.lMmsrOs8BYCgHmHE.lOmQrGs8BSCiHgHE.lUs8BIHE.mes8BqHE.rAs8BoHE.rOs8BWCCHiHE.rQs8BAC8HmHE.BoC0.nunWqsrCBiCi.mOo6pUs0BiCA.mso0pysaBqCA.mcnCpiq6rsse.m0mAp6pCrEseCwDCFAHq.lSmgoUpmrEsaC6DAFcHE.lMmaoKp8rus0BODmEUG4GCHK.lMmeoEp0rarGBCCoEGFiH8HK.lOn4oqp2q8rmBqBQEuEWHaHI.lUrYBkBGEkEIH4HA.meseBiBIEcEyGOHk.roseBiC2E4EsGeGW.ros6BmHg.qmrMBAHG.CgHK.GYHG.GuHs.FSGO.BoBE.BmBI.BmGG.BmHq.BmHE.GQHK.H8HK.HcHI.H8HC.BqBCH0Hq.BmBIGGHa.BmBUFUGW.BmHG.BmHo.GCHa.GKH4.GOGY.......',
+  'Pilar de Insausti': '.......jgjyrQs8.jgjCrMs8.jgjMrCs8.jgs8.jgs8.jgs8.jgjEnIo8rIs8.jgjAnOo8rMs8.jgjAnMo8rQs8.jgjEnKo6.jkjMnCo4.jqk0nmnY.jyksmUnQ.jKnE.k6nk.kCmO...msmKrOs8.jQkemmmOrIs8.jskCmcs8.jokGlYs8yMz4HmHE.jukAlQs8yMzaHgHE.rMs8yMHE.rQs8yMHE.yMHE.jujOrQs8yMzcHeHE.jqjQrKs8yMz6HkHE.jis8yOz0HqHC.j8s8.j2s8BYCgHmHE.rKs8BSCiHgHE.rOs8BIHE.rUs4BsHE.BmHE.n8o4qarQC2CCHiHE.mEo6pKs6BMCcHkHE.mmnUpsseByBYHqHA.m8n4pcpSrAseBoBS.lWmop0purEscBiBSHqHC.lQmaoQperAs6BiC0HkHE.lMmaoGp4rmrQBkCKGYHE.lMmooAoWqSruBsHE.lQryBMHE.m0s8HaHE.mwseHkHE.rsscHoHE.ras0.qmruCgDqFKHu.BMDYG4HC.mqmKrOs8ByCaCGEiGUHI.mkmQrGs8BoBKDgEyHgHK.m8s8BkBEDyEOHoHK.lQs8BiBIDOF4HqHI.mEo0rys8BiC2E4FqHgHE.mgmUrOs8BmCKEmG8GEHu.lYmwrQs8BuDeEKHc.lOmuFmGG.lMmW.lOn4.m0n0CCDAFGHm.CaDCFgHC.BQDqEWHK.BCCyEIFmH6HK.BsBUEwF0HaHI.BmBGEmEKH6HC.BiBGEeEAGSHo.BiBUE6EsGoH0.BmH6.nsr0ByHE.mQrAC2HK.msrUGYHI.man6r0s6GGHu.lYmyrsseFSGY.lQmgrEseBqBC.lMm8rEscBmBI.lMm6rys6BmBU.jsjOlOmcrirOBmHm.jojSlUmAqOrqBmHC.jgrQGCHI.j4scH6HK.j4seHcHI.rssaHaHE.qYrWH2Hs.qmrgBmBIGKHc.BmBOG6GW.nmqKBmHG.mIroBmHq.mkrKGsHc.m4mUoqoIqQs0GKH4.lSmooqoIrisaGOH0.lMm8oqoIrwse.lMm6oqoIrCseCkDoFKHu.lOmgoooIryscBODYG0HC.lWn4o6oIros2BwCcCGEiGUHI.mcoIqYrKBoBIDiEAHgHK.mEoIq4reBkBEDAEOHqHK.BiBIDQF4HqHI.BiC0E4FqHiHE.BmCGEmG4GIHu.BuDeEIHe.FiGK..BoBG.B8BI.AOGW.AeHw.zEHI.BmBIGYHK.BmBIH2HG.BmBIGMHw.BqBEFOH6..C2CcHoHE.BWCgHkHE.z8zYBQCqH6HE.yUAaBEHE.yUAaBoHE.z6A0H8HE.HkHE.HmHE.......',
+  'Sandra Figuerola': '.......kGlApsrM.jYmmpGrYyOz0HqHA.jEmMqOs6yMz6HkHE.jqk2lAn6rosayMzaHeHE.jijGm2norGscyMHE.jcjymonErQseyMHE.jajwmGnUrSseyMHE.j8jymWoarQscyMzgCSDeHeHE.jajMncowrKs6yMz8CSDeHiHE.jckgnwoWrurYyMz6CODiHkHE.jil8nQpMqQrMyMz8CuDG.julMogruyMzeBwEG.oOr0yMzs.yMzW.yMBg.nonYqmrGAABg.mMo6pSs2HoHC.mqo0pyscBWCgHkHE.mcnypiq2rusezazWBQCoHaHE.m0myp4pArEseyWAaBEHE.lSmeoUpkrEsayUAcBqHE.lMmaoKp8rsrYz4A2H0HE.lMmgoCoYr6rEHkHE.lOrmHmHE.lUrY.meseIiJE.roseCsEaGcGWHWJW.rms4BUEIFUHaHCIgJmK8.qmrIBCF2FCHOJKKe.BqC8EAFOGyHuJWKg.msmIrQs8BkBGF0FyGAHmK0Ki.mmmMrKs8BiBAF6FsGAHkK2Ki.mcs8BiBCF4FqGAHkJYKg.lWs8BoBUEMFkGAHmJSKc.lQs8ASCUDMFcGCHsJIK6.mwn8rMs8AuB8BMEWGGHGJmJW.mgmGrOs8AkB6CcEwGOJK.m2msrUs4AiBiH2Js.lSmmAoBgHuIW.lOmmrUs6.lMmurOs8BmBI.lOn8rus8BmBU.lWs8BmHm.mgs8BmHC.rEs8GCHI.rOs8H4HK.rQs8HaHK.HaHE.okqaH2Hu.nircBmBIGMHe.mIrGBmBMGeGW.mmo0qcrYBmHG.m6mWras8BmHs.lWmsrwseBuHc.lOmcrEseGKH4.lMm6rEscGOH0.jwjMlMm6rus0.jsjQlQmirarGDiFQ.jmk0lUmWqoroCsGG.jcs0BYH8.j2seBGCODUEgG0Hq.rkseBsC4DWEeGEHC.rqs8BkBKDWEeGYHI.qorQBiBCDWEeH6HK.BiBGDUEeH6HK.msmIrQs8BoC4DOEeH0HE.momMrMs8ByEeGKHq.mes8BUEeG0H2.lYs8CKEaFyG8.lQs8.mwnirKs8C0CeHoHE.m8mGrOs8BUCiHiHE.lSmurSs6BMHE.lMmEByHE.lMn4BmHE.lSn4C8D4HeHE.memQBICiHkHE.nao4qcrOBsC0HmHE.mGo6pMs6BkC4.mmnWpsseBiCw.m8n4pcpSrAseBmCA.lWmop0purEscBGCq.lQmaoQperAs6.lMmaoGp4rmrSCQGc.lMmooAoWqSrwCgGO.lQrwBSHc.m0s6BACqGEHs.museBqBSHaHE.rsscBkBGHoHK.rcs0BiBCHsHK.qmrwBkBGHoHK.BqBSHaHE.BACqGCHs.BSHc.CgGO.CWG8...z0zkHkHE.yUzoHeHE.yMHE.yCHE.yyHE.HiHE.HmHE..GsGI.CsDCFwHs.C2DAFaHG.BMDiESFQGOHK.BACgEEFeHaHK.BqBOEsEUHaHI.BkBGEiEIH4Hy.BiBIEaEyGMHi.BiC4E4EsGaGU.BoHi.BCHG.CoHK.GYHG.GkHq.FUGG.......',
+  'Marisa Gallén': '.......rUs4.jgjwrOs8.jgjArGs8.jgjGnWs8.jgs8.jgksrMs8.jglwrQs8.jmmQ.kooa.lIps.n2qM.oorW.pIrU.oSqC.nypg.mgnW.kYmE.jGlkrQs8.jgkqrKs8.jgs8.jgs8.jgjMlqs8.jgjCrGs8.jgjyrOs8.rSs8..nmo0qmrG.mKo6pQs2.mqnYpwsc.manupgq0ruse.m0mwp4pArEse.lSmeoSpkrCs8.lMmaoKp8rsrW.lMmgoCoYr6rE.lOrm.lWs0.mgse.rose.rms6.qmrK.BaFm.msmKrQs8AmGc.mmmOrKs8zQGI.mcs8zuAUFsH4.lWs8zcA6GiHk.lQs8z0zCGMHw.mqnarMs8yQziH6HE.m4mCrOs8yKz6HiHI.lSmuyGz2HoHK.lMmKyEz2CSD8HqHK.lMn4yEz6CSDaHmHK.lUn4yGzgCSDeHcHI.mumEyKzECSHC.mumIrQs8yQAuCSHw.momMrMs8yYBiCSHm.jukymgs8CSDe.jokGm2s8CSDa.jqkClQs8.jMkirKs8.rOs8CGDAFIHk.CcDCFiHC.BSDsEYHK.myo8qes2BECEEKFoH4HK.maoAqSs8BuBWEwF2HaHK.lYmqnsoSryscBmBIEmEMH8HE.lQmanQp8rOseBiBGEeEAGUHq.lMm8o8pmrUseBiBQE6EsGsH4.lMmgoopErSscBmGW.lOmIoEq4rEs4BwHC.lSnwoWrUBYHK.m4nIpmrAGYHI.qmqIGKHw.FSH4.qGroHoHC.mWo6q0rWyYzkHkHE.mwo4pEsaySzqHaHE.mgnMpmqkriseyKHE.m4mKp8pIrEseyAHE.lUmioWporEscyAHE.lOmaoMpcrys2HiHE.lMmcoEp2rerKHmHE.lOmEowoWqwrm.lSrQz0zkHmHE.m8scyUzoHgHE.raseyOHE.rss8yEHE.qqrSyyHE.qqqWHgHE.HkHE...CQGi.CeGU.A0AsBQEuEOHi.zIAiByCmDWEeGoHy.zsAaBoBQDWEeGSHG.zeA0BiBEDWEeH4HK.yYzSBiBCDWEeH8HK.yIzIBkBODUEeH4HG.yyzyBsCQDwEeGSHy.yyzqBIEeGsHg.yMz8CcEeFAGI...BYCgHmHE.BSCkHgHE.BGHE.BqHE.C6HE.BYCwHiHE.BICaHmHE.BwBW.BmBS.BiBSHoHE.BiC2HkHE.BkHE.BuHE.BQHE.HcHE.HkHE.HoHE.......',
+  'Ana Juan': '.......rUs6.rOs8.rCs8.qKs8.pss8.oapWrOs8.mQp8rSs8.lynioIp4.kgm0oIp4.jalEoIp4.jin0oIp4.kAomoEp6.lSpErQs8.ner4rKs8.oAs8.pSs8.ras8.rKs8.rQs8.msmIrQs8.momMrMs8.mes8.m0s8.lQs8.mAnerKs8.mimKrOs8.m4murSs6.lSmm.lOmm.lMmsrOs8.lOmUrEs8.lUs8.mcs8.rus8.rOs8.rQs8..nAnSqurA.mQo6pWs0.muo2pAsa.mcnEpiq8rsse.m0myp4pCrEse.lSmeoUpkrEsa.lMmaoKp8rurY.lMmgoCp0r8rG.lOmWosp0qerm.lUrW.mcse.rmse.ros6.qmrO..........J6K2.J0Ke.J6Ki.yMz4JIKg.yMz8JKKa.yMJY.yMJC.yMIU.yMze.yMz6.yMz2.BoBE.BmBI.BmGE.BmHo.BmHC.GKHK.H6HK.HcHI.HaHC.BqBCH0Hs.BmBIGGHa.BmBSFWGW.BmHG.BmHo.GCHa.GKH4.GOGY..CODyFOHg.CgDCFmHA.BUDuF2HI.BGCUEMFuH2HK.BuC0EyF4HaHK.BmBIEoEOH8HE.BiBGEeECGWHq.BiBQE8EuGwH6.BkGS.BuHA.BQHK.GYHK.GQHy.FSHa..BYCgHmHE.BSCkHgHE.BGHE.BqHE.C6HE.BYCwHiHE.BICaHmHE.BwBW.BmBS.BiBSHoHE.BiC2HkHE.BkHE.BuHE.BQHE.HcHE.HkHE.HoHE.......',
+  'LA CIUDAD QUE DEJARON 2010–2026': '.....................eCeQkeksEYFEJAK0.eCksEsEYJ6K0.eCksEeECICJ6JwK0.eCeSk4ksE8EsI6ICJwK0.eCeOkeksE6EqHAI6JwK0.keksE6EwGYHCJwK0.k4ksEcEWG4H8JsK0.jEksvEvSBgBuEoGAJcK0.iCkqvEBuEUFQIaJY.kgksvEBu.k0ksvEwcAWBu.iQksvEvUBgBuFcIW.hsiIkgksvEvSBgBuEAGoHMJy.g6hkicisvIvYBaBqEgEIJqJS.eOgcicisvOwcAWBkE8EoJMK2.eCh8icisw0wGAsB8E6EkJQK4.fUiykgkswkAOE8EqJIK0.hcjMkckswOAkEkESJgJQ.iwksy2z8EGJu.jOksFmIO.keksvEvSBgBu.vEBuEgEsJOK0.vEBuEcEsJMK0.vEw4ykyCAYBuE8K0.vEvSykyABgBuE4K0.vEvSyiyCBiBuJKK0.geiQvEvWxuzwBeBuJOK0.fujEvEwcB4Bu.f4g6iSk2pcqSvEx6AwBuFUIg.eOfkjGkioarUzKBoCqD4EWJe.eEeWk4ksnGpkqMsqCoDeEsFqIIJG.eyeOkgkwnmnUsasKvEvQCQDcEcEAJAJW.eyeOkgkwnanusCsWvEvWCGD6E6EkJOK4.eyeYkakwn4nisMt6vECKE6EkJQK4.eCfwjIksn4nisOtUvEBQEaEuJEJY.eKggiIkkn8nqsGuovEvSEqF8J0JK.ninKsksOtQuCBiBuEQJk.nAoCrsswuiuGB0BuFCIw.eCeQkekso2s4usuIzOBu.eCksoQreuquGyqzGBiBu.eCksuiuwx4yizezu.eCeSkcksn8nkvMxezezuHCHU.eCeOkgksn8novIyezezuHCHU.n8six0zCBiBuHCHU.eCeQn8sIyiASBeBuHCHU.eCj8n8nmsisUzCBuHCHU.eCjYsCt0ASBuHCHU.eCeYjgkisIt2BgBuHCHU.eCeOjWkssIt2vEvQBiBuHCHU.kakwsAsUvEvYBaBuHEHS.kckwn8nmsisIvEBu.kakun8sivEBu.eCeOk0kmn8nqvEvSysyGBeBuF0FEJCK0.eCeYjqk4n8nkvEvSysyKBiBuEsF0J6K0.eCjkvGvYyoyYEeECIAJ4JwK0.eCeQn8nmsKsYvKwcy8yyyMA6E8EsI6IAJwK0.n8sYvUyoz6BcE6EqHyI6JwK0.eCeOkgksn8sYwcy4AcBuE6EwGWHCJwK0.eCeUk8ksn8nqpOq4sCsYwUxgB8ByEcEWG2H8JsK0.eCksn8nmpOq4sKsYBeBwEoGAJaK0.eCksn8nmpIqcsKsYBaBmEWFOIaJY.eCeUkcksn8nsoYr0sGsYwYAa.eCeQkeksn8nKsusYwkAM.eEeSkakqn8oMrMsYvYwIAqBaFcIY.eIf2k0kkres8vKw6B0BoECGwHCJy.eSfojEkavCvSBgBwEiEMJoJS.fagkiMjUvAvOBkByE8EoJMK2.fCjsvCvSBeBwE6EkJQK4.gqiEvKwaAYBmEaEqJIK0.keksw0wOAiB6EkEUJgJQ.jQkswoAIEIJs.iAjOk4ksx4A4FmIM.hgiAkgks.fYhcicisvEvOBkBuJOJY.eGgcicisvEvSBeBuECFqJkK0.eKhgicisvEBuEkEKIOK0.g2iCkgksvEwOBcBuEaEwIkIOJwK0.hkjUkaksvUxwBiBuE6EqHOIkJwK0.iEkswCyeE6EsHgHQJwK0.jUksxkyUE8EEGyHmJuK0.kgksy4zEEiGQJkK0.eCeOkgksyOAoEEGaIwK0.eCf2k0ksvEvSzwB4.eCksvEBy.eCfijOksvEw2GyJ6.eCeSkcksvEvQFMJE.eCeQkeksFgGSJyJW.eEeUkakoESFsGkGAJOK4.eKf6jYkiEAF0GiGwJQK4.eWfwjyk8EmEIGmGGJGK0.fcgGiqjQEcEuGwHwIQJO.fGjoE6EmGSJq.gCiuHMIw.....................',
+  'Barbiturikills': '........rSs4xSy4.rQs8xOy6.rQy6.rQy6.rQs8usuOxKy6.rQs6uwuKxQy6.rSsausuMxQy4.rWsmucuUxIy2.s4t2twuouIvaxqxW.siu8uUvWwExK.sQtAvcxs.vMwQ..uwvewGxU.u8vewiy6.tSuEw2wwxGya.tIu0vQwaxKy8.tEtUvGvYxAxY.tEu8vAvQx6xC.tIxY.u6ya.xAy6.wQxK.xUy4.u2ukxOy6.tQy6.tGy6.tYusxQy6.tIu8xUy4.tCuq.tEuw..rYsg.rQy6.rIxU.tYukxIy4.tKu4xUya.tEu2xUy8.tEuaxIy4.tKuCx8xS.u0xy.uux0...u4uixQy6.s0sMtWy6.rYsQtIy6.scsCxOy6.xSy4.tItU.tstU.t0xW.suy8.tGtUxEy8.tGtUxsxY.wOxq.tGtU.tGu0.tGxW.tIy8.xIya.xKy8.xExY.tGtUxkxI.tGy6.tGxU.xqxI..u6uixSy4.u2umxMy6.tOy6.tGy6.tYuqxQy6.tIu8xUy4.tCuq.tGuw..u6uixSy6.s4sKtYy6.rYsQtKy6.s8sExMy6.xSy4..s0sgxQy6.rSy6.rIy6.vwvWxOy6.vcvOxSy4.uSws.tGtUuwuWvKx4xSy4.tGuAwmy6.tGugwYy6.tGu0xAy6.tGtSxQy6.u6uixSy4.sesAu2umxMy6.rYsQtQy6.s0sOtGy6.xQy6..s2sexSy4.rWskxIy6.rMy6.rIy6.xQy6..s0sgxQy6.rUy6.rKy6.xGy6.xSy6..ucvewMy0.tQvGxmy6.tGtWv0vWxOya.tEtSviwaxWya.tCu6vwwuxQy6.tGuOvOxW.wgxA........',
+  'Marina Puche': '.......rUs4.jgjwrOs8.jgjArGs8.jgjGnWs8.jgs8.jgksrMs8.jglwrQs8.jmmQ.kooa.lIps.n2qM.oorW.pIrU.oSqC.nypg.mgnW.kYmE.jGlkrQs8.jgkqrKs8.jgs8.jgs8.jgjMlqs8.jgjCrGs8.jgjyrOs8.rSs8..nmo0qmrG.mKo6pQs2.mqnYpwsc.manupgq0ruse.m0mwp4pArEse.lSmeoSpkrCs8.lMmaoKp8rsrW.lMmgoCoYr6rE.lOrm.lWs0.mgse.rose.rms6.qmrK..msmKrQs8.mmmOrKs8.mcs8yMz4HmHE.lWs8yMz6HiHE.lQs8yMzgHaHE.mqnarMs8yMHE.m4mCrOs8yMHE.lSmuyMHE.lMmKyMzaDeDEHeHE.lMn4yMz6DkDEHiHE.lUn4yMz6DkDEHmHE.mumEyMzaDgDC.mumIrQs8yQziD6DA.momMrMs8yWzyCQDu.jukymgs8z4A2CoDm.jokGm2s8ziD8.jqkClQs8zCCQ.jMkirKs8A6Ck.rOs8..mwmGrUs6BmBI.mqmKrOs8BmBQ.mimWrAs8BmHk.m4s8BmHA.lQs8GuHI.mCnArCs8H4HK.momQrOs8HaHK.m8myrQs8HaHE.lWmoH2Hu.lOmmBmBIGMHe.lMmorQs8BmBMGcGW.lMmErKs8BmHG.lSs8BmHs.m4s8BsHc.mAs8GKH6.rMs8GMH0.rQs8.DyFU.CCGK.n0o6q4rUC6He.myo4pGs8BKCSG0Hw.minOpoqqreseBwC4GIHG.m4mOpapKrCseBoBKH0HK.lUmkoYpqrEscBiBCH8HK.lOmaoOpcrys4BiBKH4HI.lMmcoGp2rirOBkCeGSHA.lMmuoyoWqIrqBoDcGqHi.lQrIBADsFoGI.m4sa.mIse.rssaz0zkHmHE.r0rWyUzqHeHE.qmrkyMHE.yAHE.yCHE.BYCuHiHE.BIC8HmHE.BuBW.BmBS.BiBUHmHE.BiC2HiHE.BmHE.BuHE.BSHE.HeHE.HkHE.HqHC..CYGa.CiGQ.BSHg.BACwDWEeGiHw.BqBWDWEeGMHE.BkBGDWEeH2HK.BiBCDWEeH8HK.BkBKDUEeH6HI.BqCmDIEeGWHA.BEEeGAHm.C2EeFIGS.DaE2FCFO.......',
+  'Julieta XLF': '.......tEus.tuuI.twuM.jgjyu6uM.jgjCuguG.jgjMtOuw.jguc.jgtC.jgrW.jgjC.jgjy..lQmc.lQmi.lQrO.lQs4.qYsc.ryse.rEse.rEs8.ryrY.lQmarirK.lQmeqKrs.lQsa.lQrY.lUrI.rerA.rgru..jujOrOs8.jojSrIs8.jgs8.j6s8.j2s8.rMs8.rQs8..mwmGrSs8.mqmKrOs8.jCksmkmUrCs8.jokEm8s8.jokElQs8.jCksrGs8.rOs8.rSs6..nEqs.mUrc.mqrG.m8ncoqoKqArW.lWmuoqoIrcs8.lOmcoqoIruse.lMm6oqoIrAse.lMmaoooIrAsc.lSmIoeoIrss6.m6oIr8rS.msoIqkrq.nooAq4qu..lOmc.lwmc.larI.kss6.k8se.lQmcruse.lQmcrusa.lQmcr6rW.qiro..qwry.mQo6pWs0.muo2pAsaHoHA.menGpkqaroseyMz4HiHE.m2mEp6pErEseyMz8HeHE.lSmgoUpmrEsayMzqH4HE.lOmaoMparws0yMA8GCHE.lMmeoEp0rcrIyMAQFSHE.lOmIowoWqurmyMByF6GcHiHE.lSrSyMz6AaCgEkFqHmHE.m8scyMz2AUCYDyEE.riseBEDY.rqs8CgEw.qmrOBICOD6Fe.yMz4AWC0DQFWHkHE.yMz8AcBeEAGGHgHE.yMAuFiHE.yMzKG0HE.yMzkGKHE.yMzaHcHE.yMz6HkHE.HoHC.yMz4HmHE.yMzaHgHE.yMHE.yMHE.yMHE.yMzcH2HE.yMz6HgHE.yOz2HkHE.HiHE.HeHE.H0HE.GCHE.FuHE.ESHo..yOz2HoHC.yMz6HkHE.yMzeHcHE.yMHE.yMHE.yMHE.yMzeCSDeHeHE.yMz6CSDeHiHE.yMz6CMDkHmHE.yMz8CiDW.yMzgBwEG.yMzy.yMA2.yMBi........',
+  'Inma Femenía': '.......jgjyrQs8.jgjCrMs8.jgjMrEs8.jgs8.jgs8.jgs8.jgjCrMs8.jgjyrQs8..mwmGrUs6.mqmKrOs8.mimUrAs8.m6s8.lQs8yMz4HmHE.mCnsrGs8yMzaHgHE.mmmQrOs8yMHE.m8myrQs8yMHE.lWmoyMHE.lOmmyMzkCQDgHcHE.lMmorQs8yMz8CSDeHiHE.lMmErKs8yMz6CQDgHkHE.lSs8yMz6CADyHqHC.m4s8yMzcByEE.mAs8yMzq.rMs8yMzO.rQs8yMAO.z4BiEsEI.mumIrSs8CKGo.momMrMs8CaGY.mgs8BMDwDQEkFmHk.m0s8BwCiDWEeGsHy.lQs8BoBQDWEeGSHG.mAnkrIs8BiBEDWEeH4HK.mkmMrOs8BiBCDWEeH8HK.m4mwrQs8BkBODSEeH4HG.lUmoBsCYDsEeGSHw.lOmmrUs6BIEeGqHe.lMmsrOs8CcEeFyGG.lOn2rAs8.lUs8.mgs8BWCgHmHE.mCnsrEs8BQCmHeHE.mmmQrOs8BEHE.m8myrQs8BoHE.lWmoC6HE.lOmmrUs6BYCuHiHE.lMmsrOs8BIC8HmHE.lMmOrGs8BuBW.lUs8BmBS.mas8BiBUHmHE.ncs8BiC8HiHE.rOs8BmHE.rQs8ByHE.C6HE.nwnUqsrCC0CAHiHE.mQo6pUs0BKCaHmHE.mso2pysaBwBY.menEpiq8rsseBoBS.m0mAp6pErEseBiBUHmHE.lSmgoUpmrEsaBiC4HiHE.lMmaoMp8rus0BmHE.lMmeoEp0rarIBwHE.lOmOouoYqmrmBWHE.lUrUHgHE.mascHkHE.rkse.rqs8.qmrOCSGg.CeGU.BQHi.ByCqDWEeGmHw.BoBSDWEeGOHG.BiBEDWEeH2HK.BiBCDWEeH8HK.BkBMDUEeH4HI.BsCyDEEeGWHy.BGEeGwHi.C6EeFCGM...BYCgHmHE.BSCkHgHE.BGHE.BqHE.BoHE.C0CAHiHE.BKCcHmHE.BwBY.BoBS.BiBSHoHC.BiC0HkHE.BkCEH2HE.BsHE.BMHE.HcHE.HkHE.HoHE.A2As.zOAmBYCgHmHE.zyAcBSCkHgHE.ziA4BKHE.z2zUBuHE.yOzMBmHE.yAzCHiHE.ywzsHmHE.yEzi.GsGI.CsDCFwHs.C2DAFaHG.BMDiESFQGOHK.BACgEEFeHaHK.BqBOEsEUHaHI.BkBGEiEIH4Hy.BiBIEaEyGMHi.BiC4E4EsGaGU.BoHi.BCHG.CoHK.GYHG.GkHq.FUGG.......',
+  'ERRE Arquitectura': '.......mKmYsKsY.mKn2sGsY.mKsY.mKsY.mKn2pCpSsEsY.mKmYpCpSsKsY.mKn0puq0sKsY.mKn6oGqSsGsYDGDS.mKnmsusYDyDS.mKomrUsYCIDS.r6sSBqCIDCDS.A6BMDGDS.mKmWsMsYyOA6BsBK.mKn2sGsYxAzkBsBK.mKsYy2AIBsBK.mKsYzkC2DGDS.mKn0pGq0sGsYACDS.mKmYpKq0sKsYBUDS.mKn2pKq6DcDS.mOn8pCqyDCDS.mUnspipOqarWzUA4DGDS.n4pAqAsKzOAaDADS.noperQsYzCDS.sCt2zuDS.sGt0zKAcDEDS.sCsWzuzUDGDS.mKn0sIsYzqAe.mKsYzuAk.mKsY.mKn6pyq2sCsYAMCU.mKmYpKq0sIsYA6Dw.mKn0pKq2sMsYzMAICMDO.mMn6pGqkzyA0DoDW.mSnkpqpQq4rqzszIDyDW.n0nYoGpGqosAzqzEDuDSFsFE.ngpormsWzszMDeDCFoFE.nMoOsut2zCFE.sIt2zyFE.sCsWFkFE.mKmYsKsYFsFE.mKn8sAsYzuzE.mKsYzszK.mKsYzsDE.mKn0pCpSsGsYzuDS.mKmYpCpSsKsYDsDW.mKn0pkqesKsYDyDW.mKnaoGqSsCsYDuDO.mKnwsosYzszIDeDA.mMowrusYzsDS.r8ryzsDK.DaDw.DgDs..zSA6DEDS.xMyAzIDS.xKyCzuDS.y4ykDCDS.DGDS.zuzG.zczI.yKDM.yiDW.zszIDsDW.zszIDeDM.CADe..AiD8.zODA.zyA2BgBuD6DQ.zqzIBgBuDqDW.zqzEBgBuDuDW.zuA2BaBuDqDQ.zIBuD2DC.AgBsCqCY..AICU.A4Dw.zIAuCKDO.zwzODkDW.zqzEDuDW.zqzQDqDS.zuAID2DE.CiD0..zkzI.yWDC.yiDU.zszIDqDW.zszIDoDQ.zuzGCADw.zuzE.zszI.zsDC.zsDS.DqDW.DyDW.DuDO.zszIDeDA.zsDS.zsDM.DaDw.DgDs..zQA6DEDS.zGDS.zuDS.zUAsDCDS.zyzWDGDS.zqA4.zqAk.zGAc.AeB2CoDK.zSAYC2DU.zEAeBOCgDuDW.zuzKBCBWDwDU.zqzGBsBKDkDI.zqA2BkBECKDm.zyDO.A2DW.DkDQ.CEDq.......',
 };
-
-// ---------- 10. EL ASPECTO DE LA PÁGINA ----------
-document.querySelectorAll('main').forEach(m => m.remove());
-document.documentElement.lang = 'es';
-document.head.insertAdjacentHTML('beforeend', `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&family=Instrument+Serif&display=swap">
-<style>
-:root{color-scheme:light;--papel:#FAF8F2;--tinta:#692033;}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--papel);color:var(--tinta);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
-button,input{font:inherit;color:inherit}
-button{background:none;border:0;padding:0;cursor:pointer}
-:focus-visible{outline:2px solid var(--tinta);outline-offset:4px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.libro{display:grid;grid-template-columns:auto minmax(0,1fr);min-height:100%}
-#pieza{align-self:start;position:sticky;top:0;min-height:100vh;min-height:100dvh;display:grid;align-items:center;opacity:0;transition:opacity .6s}
-#pieza.lista{opacity:1}
-#pieza canvas{display:block;cursor:grab;touch-action:pan-y}
-@media(max-width:639px){.libro{grid-template-columns:minmax(0,1fr)}#pieza{min-height:0;justify-items:center;background:var(--papel);z-index:2}}
-#salir{display:none}@media(hover:none){.expo #salir{display:block;position:fixed;right:16px;bottom:16px;min-height:44px;padding:0 16px;background:var(--papel);color:var(--tinta)}}
-.expo{overflow:hidden}.expo .libro{grid-template-columns:minmax(0,1fr)}.expo main{display:none}.expo #pieza{justify-items:center;background:none;min-height:100vh;min-height:100dvh}
-main{display:grid;align-content:start;gap:clamp(28px,4.5vh,44px);padding:clamp(24px,4.5vh,48px) clamp(20px,3.6vw,56px)}
-section{display:grid;gap:18px;max-width:640px}
-h1,h2{margin:0;font:400 clamp(30px,2.8vw,40px)/1.05 "Instrument Serif",Georgia,serif}
-h2{font-size:28px}
-.fila{display:flex;flex-wrap:wrap;gap:8px 24px}
-.linea,.b{min-height:44px;border-bottom:1px solid var(--tinta);padding:0 2px}
-.linea:hover,.b:hover{border-bottom-width:2px}
-#colores{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-#colores label{display:grid;gap:6px;font-size:15px;cursor:pointer}
-#colores input{-webkit-appearance:none;appearance:none;width:100%;height:clamp(72px,11vh,104px);padding:0;border:0;background:none;cursor:pointer;display:block}
-#colores input::-webkit-color-swatch-wrapper{padding:0}#colores input::-webkit-color-swatch{border:0;border-radius:0}#colores input::-moz-color-swatch{border:0;border-radius:0}
-#colores label:last-child input{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tinta) 30%,transparent);padding:1px}
-#paletas{display:flex;flex-wrap:wrap;gap:8px 20px}
-#paletas button{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px}
-#paletas b{display:flex;width:32px;height:24px;outline:1px solid color-mix(in srgb,var(--tinta) 35%,transparent)}
-#paletas button[aria-pressed=true] b{outline:2px solid var(--tinta);outline-offset:2px}
-#paletas i{flex:1}
-#mandos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:14px 32px}
-#mandos label{display:grid;gap:4px}
-#mandos span{display:flex;justify-content:space-between;gap:8px}
-output{font-variant-numeric:tabular-nums}
-input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px;background:linear-gradient(var(--tinta),var(--tinta)) center/100% 1px no-repeat;margin:0;cursor:pointer}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:32px;background:var(--tinta);border:0}
-input[type=range]::-moz-range-thumb{width:10px;height:32px;background:var(--tinta);border:0;border-radius:0}
-#nombres{list-style:none;margin:0;padding:0;border-top:1px solid color-mix(in srgb,var(--tinta) 25%,transparent)}
-#nombres li{display:grid;grid-template-columns:44px minmax(0,1fr) auto 44px;align-items:center;border-bottom:1px solid color-mix(in srgb,var(--tinta) 25%,transparent);background:var(--papel)}
-#nombres button{min-height:44px;display:grid;place-items:center}
-#nombres .nombre{justify-items:start;text-align:left;font:22px/1.15 "Instrument Serif",Georgia,serif;overflow-wrap:anywhere;transition:transform .5s cubic-bezier(.45,0,.15,1)}
-#nombres .asa{cursor:grab;touch-action:none}.asa,.quitar{opacity:.6}.asa:hover,.quitar:hover{opacity:1}
-#nombres .ajustar{padding:0 10px;font-size:15px;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}#nombres .ajustar[aria-expanded=true]{text-decoration-thickness:2px}
-.panel{grid-column:1/-1;display:grid;gap:12px;padding:4px 12px 16px 44px}
-.panel label{display:grid;gap:2px}.panel span{display:flex;justify-content:space-between;gap:8px}
-.panel .fila button{min-height:44px;border-bottom:1px solid var(--tinta);padding:0 2px}
-#nombres li{scroll-margin:24px}@media(max-width:639px){#nombres li{scroll-margin-top:calc(50vh + 8px)}.panel{gap:4px;padding-left:12px}.panel .nota{display:none}}
-#lineas{display:grid;gap:0}.renglon{display:flex;align-items:center;gap:4px}.panel .renglon span{display:block;flex:1;overflow-wrap:anywhere}.renglon button{flex:none;width:44px;border-bottom:2px solid transparent}.renglon button[aria-pressed=true]{border-bottom-color:var(--tinta)}.renglon button[aria-pressed=false]{opacity:.55}.renglon button:hover{opacity:1}
-.moviendo canvas{cursor:move!important;touch-action:none!important}
-#nombres .quitar:disabled{visibility:hidden}
-#nombres li[aria-current] .nombre{transform:translateX(10px);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
-#nombres .cogido{background:color-mix(in srgb,var(--tinta) 10%,var(--papel))}.cogido .asa{cursor:grabbing}
-form{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end}
-form label{display:grid;gap:4px;flex:1 1 180px}
-#texto{width:100%;height:44px;background:none;border:0;border-bottom:1px solid var(--tinta);border-radius:0;padding:0;font:24px/1 "Instrument Serif",Georgia,serif}
-.b{display:inline-flex;align-items:center;cursor:pointer;position:relative}.b input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}.b:focus-within{outline:2px solid var(--tinta);outline-offset:4px}
-.nota{margin:0;max-width:52ch}
-#aviso{margin:0;min-height:24px}#aviso button{text-decoration:underline;text-underline-offset:3px;min-height:44px}
-[hidden]{display:none!important}
-</style>`);
-document.body.insertAdjacentHTML('afterbegin', `<div class="libro">
-<div id="pieza"></div>
-<button type="button" id="salir">Salir</button>
-<main>
-<section aria-labelledby="t1">
-<h1 id="t1">Modifica la pieza</h1>
-<div id="colores" role="group" aria-label="Colores"></div>
-<div id="paletas" role="group" aria-label="Paletas preparadas"></div>
-<div id="mandos"></div>
-<div class="fila"><button type="button" class="linea" id="pausa">Pausa</button><button type="button" class="linea" id="ver">Pantalla completa</button><button type="button" class="linea" id="inicio">Volver a los valores iniciales</button></div>
-</section>
-<section aria-labelledby="t2">
-<h2 id="t2">Nombres</h2>
-<p class="nota">Arrastra las tres líneas para cambiar el orden. Pulsa un nombre para verlo, o Ajustar para cambiar su tamaño, su posición y la alineación de cada línea.</p>
-<ul id="nombres"></ul>
-<form id="otro"><label for="texto">Añade un nombre<input id="texto" autocomplete="off" maxlength="80"></label><button type="submit" class="linea">Añadir</button><label class="b" style="flex:none;display:inline-flex">Cambiar tipografía<input type="file" id="fuente" accept=".otf,.ttf,.woff,.woff2"></label></form>
-</section>
-<section aria-labelledby="t3" id="guardar" hidden>
-<h2 id="t3">Guardar</h2>
-<div class="fila"><button type="button" class="linea" id="video">Exportar vídeo</button><button type="button" class="linea" id="videoalto">Exportar en alta calidad</button><button type="button" class="linea" id="imagen">Guardar imagen</button></div>
-</section>
-<p id="aviso" role="status"></p>
-</main>
-</div>`);
